@@ -1,0 +1,80 @@
+package main
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// linkSecrets enlaza los archivos de <root>/.secrets/<repo>/ en el checkout o worktree wt, con la
+// misma ruta relativa, y los añade a .git/info/exclude para que git no los vea. No lee su contenido.
+func linkSecrets(root, wt string) error {
+	common, err := git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return err
+	}
+	common = strings.TrimSpace(common)
+	name := filepath.Base(filepath.Dir(common)) // el .git común es <root>/<repo>/.git
+	src := filepath.Join(root, ".secrets", name)
+	if _, err := os.Stat(src); err != nil {
+		return nil
+	}
+	exclude := filepath.Join(common, "info", "exclude")
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(wt, rel)
+		if _, err := os.Lstat(dst); err == nil {
+			return nil // ya existe (archivo o enlace): no se pisa
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.Symlink(p, dst); err != nil {
+			return err
+		}
+		if _, err := git(wt, "check-ignore", "-q", rel); err != nil { // no ignorado: que git no lo vea
+			return appendLine(exclude, "/"+filepath.ToSlash(rel))
+		}
+		return nil
+	})
+}
+
+// appendLine añade line a file si no está ya como línea exacta; crea el archivo si falta.
+func appendLine(file, line string) error {
+	data, err := os.ReadFile(file)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	for _, l := range strings.Split(string(data), "\n") {
+		if l == line {
+			return nil
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	text := line + "\n"
+	if len(data) > 0 && !strings.HasSuffix(string(data), "\n") {
+		text = "\n" + text
+	}
+	_, err = f.WriteString(text)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}

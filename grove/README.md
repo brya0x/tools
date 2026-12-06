@@ -110,7 +110,7 @@ Workspace rules the tool follows (and agents must follow too):
 To replace `~/.claude/hooks/link-secrets.sh`, point the SessionStart hook at the absolute path of the binary:
 
 ```bash
-/Users/bastacio/code/tools/grove/bin/grove link-secrets
+$HOME/code/tools/grove/bin/grove link-secrets
 ```
 
 Running both is harmless (an existing link is never overwritten), but keep only one.

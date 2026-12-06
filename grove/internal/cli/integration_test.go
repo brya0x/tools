@@ -6,7 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"ws/internal/git"
+
+	"grove/internal/git"
 )
 
 // fixture creates a workspace whose repo origin is a local bare repo, and returns the real root path.

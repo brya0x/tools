@@ -1,7 +1,7 @@
 ## Where work happens
 
 - **Never in the workspace root or directly in the repos** (they are the main-branch checkouts).
-- Every change, in one or several repos, goes in a branch folder: `ws branch <branch> <repo>...` creates `branches/<branch>/` with one worktree per repo, all on `<branch>`. Open a session in that folder.
+- Every change, in one or several repos, goes in a branch folder: `grove branch <branch> <repo>...` creates `branches/<branch>/` with one worktree per repo, all on `<branch>`. Open a session in that folder.
 
 ## Working in a branch folder (`branches/<branch>/`)
 
@@ -11,7 +11,7 @@
 - **Never commit paths into another repo** (`../<repo>/...`, `file:../`, `npm link`). Repos depend on each other by package version or by API. If you need a local link to test, keep it out of the commit and say so.
 - Push and PR only when the user asks: one per repo (`git -C <repo> push -u origin <branch>`); each PR links to the others and states the merge order.
 - After creating a new worktree, run that repo's install step before starting.
-- When finished, the user removes the folder with `ws rm <branch>`.
+- When finished, the user removes the folder with `grove rm <branch>`.
 
 ## Secrets
 

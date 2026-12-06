@@ -6,7 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"ws/internal/git"
+
+	"grove/internal/git"
 )
 
 // LinkSecrets links the files of <root>/.secrets/<repo>/ into the checkout or worktree wt, at the

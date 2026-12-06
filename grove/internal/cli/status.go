@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"ws/internal/git"
-	"ws/internal/msg"
-	"ws/internal/workspace"
+	"grove/internal/git"
+	"grove/internal/msg"
+	"grove/internal/workspace"
 )
 
 type prInfo struct {

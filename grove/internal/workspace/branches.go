@@ -6,8 +6,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"ws/internal/git"
-	"ws/internal/msg"
+
+	"grove/internal/git"
+	"grove/internal/msg"
 )
 
 var branchSegRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)

@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"ws/internal/workspace"
+	"grove/internal/workspace"
 )
 
 type branchStep struct {

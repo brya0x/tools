@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"ws/internal/msg"
-	"ws/internal/workspace"
+	"grove/internal/msg"
+	"grove/internal/workspace"
 )
 
 func printLinkSecretsHelp(w io.Writer) {

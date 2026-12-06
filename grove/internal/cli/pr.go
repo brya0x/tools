@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ws/internal/git"
-	"ws/internal/msg"
+	"grove/internal/git"
+	"grove/internal/msg"
 )
 
 type prStep struct {

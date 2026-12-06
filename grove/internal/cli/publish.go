@@ -1,6 +1,6 @@
 package cli
 
-import "ws/internal/msg"
+import "grove/internal/msg"
 
 // cmdPublish is a STUB: the publishing mechanism for the library (private npm, GitHub Packages or
 // another) is not decided yet, so it fails on purpose with exit code 3. Replace the body once decided.

@@ -7,7 +7,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"ws/internal/msg"
+
+	"grove/internal/msg"
 )
 
 // Repo is one line of repos.txt.

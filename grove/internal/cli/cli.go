@@ -1,4 +1,4 @@
-// Package cli is the ws command line: subcommands, flags, --json output and exit codes.
+// Package cli is the grove command line: subcommands, flags, --json output and exit codes.
 // Every user-facing text comes from package msg by key.
 package cli
 
@@ -11,8 +11,8 @@ import (
 	"os"
 	"sort"
 
-	"ws/internal/msg"
-	"ws/internal/workspace"
+	"grove/internal/msg"
+	"grove/internal/workspace"
 )
 
 // Exit codes: 0 ok, 1 failure, 2 usage, 3 not implemented.
@@ -87,7 +87,7 @@ func Run(args []string) int {
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(map[string]any{"error": map[string]any{"code": ce.code, "message": ce.msg}})
 	} else {
-		fmt.Fprintln(os.Stderr, "ws: "+ce.msg)
+		fmt.Fprintln(os.Stderr, "grove: "+ce.msg)
 	}
 	return ce.exit
 }

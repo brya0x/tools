@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ws/internal/git"
-	"ws/internal/workspace"
+	"grove/internal/git"
+	"grove/internal/workspace"
 )
 
 // cmdRm removes the worktrees (never with --force) and the folder. If anything is dirty, it removes nothing.

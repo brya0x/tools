@@ -1,4 +1,4 @@
-// Package msg holds every user-facing text of ws. Code refers to texts by key (msg.T("err.no_repo", name));
+// Package msg holds every user-facing text of grove. Code refers to texts by key (msg.T("err.no_repo", name));
 // the texts live in en.json, embedded in the binary.
 package msg
 

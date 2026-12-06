@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ws/internal/git"
+	"grove/internal/git"
 )
 
 type pushStep struct {

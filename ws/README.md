@@ -1,104 +1,107 @@
 # ws
 
-Workspace multi-repo en Go (solo stdlib). Sustituye a `~/.claude/skills/ws/scripts/ws.sh` y a `feature.sh`.
+Multi-repo workspace tool in Go (standard library only). Replaces `~/.claude/skills/ws/scripts/ws.sh` and `feature.sh`.
 
-Un workspace es una carpeta con `repos.txt` (una línea `<nombre> <url-git>` por repo; `#` comenta).
-Cada repo es un checkout git independiente. Una feature en varios repos vive en `branches/<rama>/`,
-con un `git worktree` por repo, todos en la misma rama.
+A workspace is a folder with a `repos.txt` file (one `<name> <git-url>` line per repo; `#` starts a comment).
+Each repo is an independent git checkout. A feature that spans several repos lives in `branches/<branch>/`,
+with one `git worktree` per repo, all on the same branch.
 
-**Orden de merge = orden de `repos.txt`.** Pon primero lo que no depende de nada (librería, luego API,
-luego web). `ws pr` lo escribe en cada PR.
+**Merge order = order in `repos.txt`.** List what others depend on first (library, then API, then web).
+`ws pr` writes that order into each PR.
 
-## Compilar
+## Build
 
 ```bash
 cd ~/code/tools/ws && go build -o bin/ws .
 go test ./...
 ```
 
-Añade `bin/ws` a tu PATH o llámalo con ruta. Todo se ejecuta desde dentro del workspace (o de cualquier subcarpeta: sube hasta `repos.txt`).
+Add `bin/ws` to your PATH or call it by path. Run commands from inside the workspace (or any subfolder: it walks up to `repos.txt`).
 
-## Comandos
+## Commands
 
-| Comando | Qué hace |
+| Command | What it does |
 |---|---|
-| `ws init` | Clona los repos que falten, crea `.secrets/<repo>/`, `branches/`, `.gitignore`, `CLAUDE.md` (si no existe) y el bloqueo de secrets. |
-| `ws branch <rama> <repo>...` | Crea `branches/<rama>/<repo>/` (worktree). La rama: local si existe, de `origin` si existe, o nueva desde HEAD. Repetible para añadir repos. |
-| `ws status <rama>` | Por repo: rama, cambios sin commit, commits sin subir y PR existente (`gh`). Un fallo de `gh` no para el resto. |
-| `ws status` | Sin rama: lista las carpetas de `branches/` y los worktrees que dejó la app en `<repo>/.claude/worktrees/`, para limpiar. |
-| `ws link-secrets [carpeta]` | Enlaza secrets en un worktree. Pensado como hook SessionStart: lee `cwd` del JSON de stdin. Siempre sale con 0. |
-| `ws push <rama> [--dry-run]` | `git push -u origin <rama>` en cada repo, en orden. Para en el primer error. |
-| `ws pr <rama> [--dry-run]` | Un PR por repo con `gh`. Cada cuerpo enlaza a los demás y dice el orden de merge. Reutiliza el PR abierto si ya existe. |
-| `ws install <rama> [--dry-run]` | Instala dependencias en cada worktree: `go mod download`, `npm`/`pnpm`/`yarn`, `composer`. Sin manifiesto, no hace nada. |
-| `ws rm <rama>` | Quita los worktrees y borra la carpeta. Mira todos antes; si alguno tiene cambios sin commit, no quita nada. Nunca fuerza. Las ramas de git se quedan. |
-| `ws publish <repo>` | **STUB.** Sale con código 3: el mecanismo de publicación no está decidido. |
+| `ws init` | Clones missing repos; creates `.secrets/<repo>/`, `branches/`, `.gitignore`, `CLAUDE.md` (if missing) and the secrets lock. Idempotent. |
+| `ws branch <branch> <repo>...` | Creates `branches/<branch>/<repo>` (a worktree). The branch is reused if it exists locally or on origin, otherwise created from HEAD. Repeat to add repos later. |
+| `ws status <branch>` | Per repo: branch, uncommitted changes, unpushed commits and existing PR (`gh`). A `gh` failure does not stop the rest. |
+| `ws status` | No branch: lists the folders in `branches/` and the worktrees the app left in `<repo>/.claude/worktrees/`, for cleanup. |
+| `ws push <branch> [--dry-run]` | `git push -u origin <branch>` in each repo, in order. Stops at the first error. |
+| `ws pr <branch> [--dry-run]` | One PR per repo with `gh`. Each body links the others and gives the merge order. Reuses an open PR if one exists. Stops at the first error and reports which PRs were already created. |
+| `ws install <branch> [--dry-run]` | Installs dependencies in each worktree: `go mod download`, `npm`/`pnpm`/`yarn`, `composer`. No manifest, nothing to do. |
+| `ws rm <branch>` | Removes the worktrees and the folder. Checks all of them first: if any has uncommitted changes, it removes nothing. Never forces. Git branches are kept. |
+| `ws link-secrets [folder]` | Links secrets into a worktree. Meant as a SessionStart hook: reads `cwd` from the hook's JSON on stdin. Always exits 0. |
+| `ws publish <repo>` | **STUB.** Exits with code 3: the publishing mechanism is not decided yet. |
 
-Todos aceptan `--help`. Los flags valen antes o después del argumento (`ws status saludo --json` = `ws status --json saludo`).
+Every command accepts `--help`. Flags work before or after arguments (`ws status saludo --json` = `ws status --json saludo`).
 
-### Salida y códigos
+### Output and exit codes
 
-- Por defecto, texto para humanos en stdout; errores en stderr con prefijo `ws:`.
-- `--json`: JSON en stdout, también en errores: `{"error": {"code": "...", "message": "..."}}`.
-- Códigos de salida: `0` ok · `1` fallo (git, gh, repo no encontrado, cambios sin commit) · `2` uso (argumentos mal dados, nombre de rama inválido) · `3` sin implementar (`publish`).
+- Default: human-readable text on stdout; errors on stderr, prefixed with `ws:`.
+- `--json`: JSON on stdout, errors included: `{"error": {"code": "...", "message": "..."}}`.
+- Exit codes: `0` ok · `1` failure (git, gh, unknown repo, uncommitted changes) · `2` usage (bad arguments, invalid branch name) · `3` not implemented (`publish`).
 
-## Ejemplos para humanos
+## Examples for people
 
 ```bash
 cd ~/code/example
-ws init                              # una vez, tras rellenar repos.txt y copiar secrets a .secrets/<repo>/
+ws init                              # once, after filling repos.txt and copying secrets into .secrets/<repo>/
 ws branch saludo example-3 example-2 example-1
-cd branches/saludo                   # abre aquí la sesión de Claude / el editor
+cd branches/saludo                   # open your editor or Claude session here
 ws status saludo
-ws push saludo --dry-run             # revisa antes de subir
+ws push saludo --dry-run             # check first
 ws push saludo
-ws pr saludo --dry-run               # revisa títulos y cuerpos
+ws pr saludo --dry-run               # review titles and bodies
 ws pr saludo
-ws rm saludo                         # al terminar, cuando los PR estén fusionados o cerrados
+ws rm saludo                         # when the PRs are merged or closed
 ```
 
-## Ejemplos para agentes
+## Examples for agents
 
-Usa siempre `--json` y lee el código de salida. Los agentes no deben usar `git -C` entre repos ni enlazar paquetes por ruta.
+Always pass `--json` and check the exit code. Agents must not use `git -C` across repos or link packages by path.
 
 ```bash
-ws status saludo --json              # {"branch", "dir", "repos":[{"repo","branch","dirty":[...],"ahead","prs":[...],"problem"}], "extra"}
+ws status saludo --json      # {"branch","dir","repos":[{"repo","branch","dirty":[...],"ahead","prs":[...],"problem"}],"extra"}
+ws status --json             # {"branches":[...],"app_worktrees":[{"repo","path","branch"}]}
 ws push saludo --dry-run --json
-ws pr saludo --dry-run --json        # cuerpos en "prs[].body" (solo con --dry-run)
+ws pr saludo --dry-run --json        # full bodies in "prs[].body" (dry run only)
 ws install saludo --json
-ws publish example-3 --json; echo $? # 3 = sin implementar: no reintentar, avisar al usuario
+ws publish example-3 --json; echo $? # 3 = not implemented: do not retry, tell the user
 ```
 
-Reglas del workspace que el tool respeta (y que un agente debe respetar):
+JSON enum values: `branch.state` is `local | remote | new | existing`; `push.result` is `pushed | dry_run`; `pr.result` is `created | existing | dry_run`; `install.result` is `ok | dry_run | none`.
 
-- Commits por repo: un commit solo contiene cambios de un repo. El tool no hace commits.
-- `push` y `pr` solo cuando el usuario lo pide explícitamente.
-- Nunca rutas entre repos (`../example-3/...`, `file:../`, `npm link`) en un commit.
-- Los `.env` son enlaces a `.secrets/<repo>/`; no se leen. El tool no lee el contenido de los secrets: solo crea enlaces y los excluye de git.
+Workspace rules the tool follows (and agents must follow too):
 
-## Notas de diseño
+- Commits per repo: one commit contains changes from one repo only. The tool never commits.
+- `push` and `pr` only when the user asks explicitly.
+- Never paths across repos (`../example-3/...`, `file:../`, `npm link`) in a commit.
+- `.env` files are links into `.secrets/<repo>/`; they are not read. The tool never reads secret contents: it only creates links and hides them from git.
 
-- `ws branch` y `ws rm` solo tocan `branches/<rama>/`. Los nombres de rama se validan antes (sin `..`, rutas absolutas ni guion inicial), así `rm` no puede salir de `branches/`.
-- Una rama nueva sale del HEAD del checkout del repo (normalmente `main`), igual que hacía `ws.sh`.
-- `.claude/settings.json` de cada carpeta de rama: deny para `.env` y `.secrets`, sandbox con escritura en los `.git` de los repos de la rama. Un `settings.local.json` propio de un repo no se sobrescribe (se avisa).
-- `install` ejecuta scripts del repo (npm, composer). Es lo que se pide con el comando.
-- `pr` no se interrumpe por el primer fallo: si falla un PR, avisa de cuáles ya se crearon.
+## Hook (SessionStart, app-created worktrees)
 
-## Hook SessionStart (worktrees de la app)
-
-Sustituye a `~/.claude/hooks/link-secrets.sh` cuando se decida. Comando del hook (ruta absoluta al binario):
+To replace `~/.claude/hooks/link-secrets.sh`, point the SessionStart hook at the absolute path of the binary:
 
 ```bash
 /Users/bastacio/code/tools/ws/bin/ws link-secrets
 ```
 
-Mientras estén los dos, no pasa nada malo (un enlace existente no se pisa), pero conviene dejar solo uno.
+Running both is harmless (an existing link is never overwritten), but keep only one.
+
+## Design notes
+
+- `ws branch` and `ws rm` only touch `branches/<branch>/`. Branch names are validated first (no `..`, no absolute paths, no leading dash), so `rm` cannot leave `branches/`.
+- A new branch starts from the HEAD of the repo checkout (normally `main`), as `ws.sh` did.
+- Each branch folder's `.claude/settings.json` denies `.env` and `.secrets` and sandboxes writes to the `.git` of each repo in the branch. A repo's own `settings.local.json` is never overwritten (a warning is printed).
+- `install` runs repo scripts (npm, composer). That is what the command is for.
 
 ## Tests
 
-`go test ./...` cubre parseo de repos.txt, nombres de rama, flags, cuerpo de PR, settings.json (JSON válido con reglas `//`), y un flujo real sobre repos git temporales (init, branch con `/`, secrets enlazados, rm con y sin cambios, status de worktrees de la app).
+`go test ./...` covers `repos.txt` parsing, branch names, flags, PR body text, `install` detection, `settings.json` (valid JSON with `//` rules), and an end-to-end run on temporary git repos (init, branch with `/`, linked secrets, rm with and without changes, status of app worktrees).
 
-## Pendiente
+## Pending
 
-- `publish`: decidir el registro (npm privado, GitHub Packages u otro) y sustituir el cuerpo de `cmdPublish` en `cmd_install.go`.
-- `ws branch` no hace `git fetch` antes; confía en lo que ya tiene el clon.
-- Sin verificar: si el `.claude/settings.local.json` del repo principal (no commiteado) se aplica a los worktrees de la app.
+- `publish`: decide the registry (private npm, GitHub Packages or another) and replace the body of `cmdPublish` in `cmd_publish.go`.
+- `ws branch` does not `git fetch` first; it uses what the clone already has.
+- Unverified: whether a repo's own `settings.local.json` (not committed) applies to app-created worktrees.
+- Known limit: when `push`, `pr` or `install` fails midway, the repos already done appear only in the error message. Re-running is safe.

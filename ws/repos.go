@@ -14,15 +14,15 @@ type repo struct{ Name, URL string }
 
 type workspace struct {
 	Root  string
-	Repos []repo // orden de repos.txt = orden de merge de los PR
+	Repos []repo // repos.txt order = PR merge order
 }
 
 var repoNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// Nombres que chocan con la estructura del workspace.
+// Names that clash with the workspace layout.
 var reservedRepoNames = map[string]bool{"branches": true, ".secrets": true}
 
-// parseRepos lee repos.txt: una línea "<nombre> <url-git>" por repo; # comenta.
+// parseRepos reads repos.txt: one "<name> <git-url>" line per repo; # starts a comment.
 func parseRepos(src string) ([]repo, error) {
 	var out []repo
 	seen := map[string]bool{}
@@ -33,28 +33,28 @@ func parseRepos(src string) ([]repo, error) {
 		}
 		f := strings.Fields(t)
 		if len(f) != 2 {
-			return nil, fmt.Errorf("repos.txt línea %d: se esperaba \"<nombre> <url-git>\"", i+1)
+			return nil, fmt.Errorf("repos.txt line %d: expected \"<name> <git-url>\"", i+1)
 		}
 		name, url := f[0], f[1]
 		if !repoNameRe.MatchString(name) || reservedRepoNames[name] {
-			return nil, fmt.Errorf("repos.txt línea %d: nombre de repo no válido %q", i+1, name)
+			return nil, fmt.Errorf("repos.txt line %d: invalid repo name %q", i+1, name)
 		}
 		if strings.HasPrefix(url, "-") {
-			return nil, fmt.Errorf("repos.txt línea %d: url no válida %q", i+1, url)
+			return nil, fmt.Errorf("repos.txt line %d: invalid url %q", i+1, url)
 		}
 		if seen[name] {
-			return nil, fmt.Errorf("repos.txt línea %d: repo %q repetido", i+1, name)
+			return nil, fmt.Errorf("repos.txt line %d: duplicate repo %q", i+1, name)
 		}
 		seen[name] = true
 		out = append(out, repo{name, url})
 	}
 	if len(out) == 0 {
-		return nil, errors.New("repos.txt no tiene ningún repo")
+		return nil, errors.New("repos.txt has no repos")
 	}
 	return out, nil
 }
 
-// openWorkspace sube desde dir hasta encontrar repos.txt (como hacía ws.sh).
+// openWorkspace walks up from dir until it finds repos.txt (as ws.sh did).
 func openWorkspace(dir string) (*workspace, error) {
 	for d := dir; ; {
 		data, err := os.ReadFile(filepath.Join(d, "repos.txt"))
@@ -70,7 +70,7 @@ func openWorkspace(dir string) (*workspace, error) {
 		}
 		parent := filepath.Dir(d)
 		if parent == d {
-			return nil, failf("no hay repos.txt en %s ni más arriba", dir)
+			return nil, failf("no repos.txt in %s or any parent directory", dir)
 		}
 		d = parent
 	}
@@ -85,8 +85,8 @@ func (w *workspace) find(name string) (repo, bool) {
 	return repo{}, false
 }
 
-// branchRepos devuelve los repos con worktree en bdir (en orden de repos.txt) y las entradas
-// de bdir que no son worktrees de repos conocidos (se ignora .claude).
+// branchRepos returns the repos with a worktree in bdir (in repos.txt order) and the entries of
+// bdir that are not worktrees of known repos (.claude is ignored).
 func (w *workspace) branchRepos(bdir string) ([]repo, []string, error) {
 	entries, err := os.ReadDir(bdir)
 	if err != nil {
@@ -99,7 +99,7 @@ func (w *workspace) branchRepos(bdir string) ([]repo, []string, error) {
 		if n == ".claude" {
 			continue
 		}
-		// un worktree tiene un archivo .git (no carpeta)
+		// a worktree has a .git file (not a folder)
 		if _, err := os.Stat(filepath.Join(bdir, n, ".git")); err == nil {
 			have[n] = true
 		} else {

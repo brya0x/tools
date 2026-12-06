@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseRepos(t *testing.T) {
-	src := "# comentario\n\nexample-3 git@x:3.git\n  example-2   https://x/2.git  \n"
+	src := "# comment\n\nexample-3 git@x:3.git\n  example-2   https://x/2.git  \n"
 	got, err := parseRepos(src)
 	if err != nil {
 		t.Fatal(err)
@@ -21,18 +21,18 @@ func TestParseRepos(t *testing.T) {
 
 func TestParseReposRejects(t *testing.T) {
 	cases := map[string]string{
-		"vacío":         "\n# nada\n",
-		"un solo campo": "solo-nombre\n",
-		"tres campos":   "a b c\n",
-		"duplicado":     "a u\na v\n",
-		"reservado":     "branches u\n",
-		"secrets":       ".secrets u\n",
-		"nombre raro":   "../x u\n",
-		"url con guion": "a -u\n",
+		"empty":          "\n# nothing\n",
+		"one field":      "only-name\n",
+		"three fields":   "a b c\n",
+		"duplicate":      "a u\na v\n",
+		"reserved":       "branches u\n",
+		"secrets folder": ".secrets u\n",
+		"bad name":       "../x u\n",
+		"url with dash":  "a -u\n",
 	}
 	for name, src := range cases {
 		if _, err := parseRepos(src); err == nil {
-			t.Errorf("%s: esperaba error", name)
+			t.Errorf("%s: expected an error", name)
 		}
 	}
 }

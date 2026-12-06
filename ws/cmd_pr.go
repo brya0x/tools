@@ -12,32 +12,32 @@ type prStep struct {
 	Repo   string `json:"repo"`
 	Title  string `json:"title"`
 	URL    string `json:"url,omitempty"`
-	Result string `json:"result"` // creado | ya existía | simulado
+	Result string `json:"result"` // created | existing | dry_run
 	Body   string `json:"body,omitempty"`
 }
 
-// buildPRBody arma el cuerpo del PR de self: enlaza todos los PR del cambio y dice el orden de merge.
-// urls puede estar incompleto; lo que falte sale como "(pendiente)".
+// buildPRBody builds the body of the PR for self: it links every PR of the change and states the
+// merge order. urls may be incomplete; missing entries are shown as "(pending)".
 func buildPRBody(self string, order []string, urls map[string]string) string {
 	var b strings.Builder
-	b.WriteString("Cambio en varios repos: un PR por repo. Orden de merge (cada uno después de los anteriores):\n\n")
+	b.WriteString("Change spanning several repos: one PR per repo. Merge order (each one after the previous ones):\n\n")
 	for i, n := range order {
 		u := urls[n]
 		if u == "" {
-			u = "(pendiente)"
+			u = "(pending)"
 		}
 		fmt.Fprintf(&b, "%d. %s — %s", i+1, n, u)
 		if n == self {
-			b.WriteString("  ← este PR")
+			b.WriteString("  ← this PR")
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("\nSi un PR anterior aún no está en main, este puede depender de cambios que todavía no existen.\n")
+	b.WriteString("\nIf an earlier PR is not in main yet, this one may depend on changes that do not exist there yet.\n")
 	b.WriteString("\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n")
 	return b.String()
 }
 
-// findOrCreatePR reutiliza el PR abierto de la rama en wt, o lo crea.
+// findOrCreatePR reuses the open PR for the branch in wt, or creates one.
 func findOrCreatePR(wt, branch, title, body string) (string, bool, error) {
 	out, err := capture(wt, "gh", "pr", "list", "--head", branch, "--state", "open", "--json", "url")
 	if err != nil {
@@ -47,7 +47,7 @@ func findOrCreatePR(wt, branch, title, body string) (string, bool, error) {
 		URL string `json:"url"`
 	}
 	if err := json.Unmarshal([]byte(out), &prs); err != nil {
-		return "", false, fmt.Errorf("respuesta de gh inesperada: %w", err)
+		return "", false, fmt.Errorf("unexpected gh response: %w", err)
 	}
 	if len(prs) > 0 {
 		return prs[0].URL, false, nil
@@ -56,22 +56,22 @@ func findOrCreatePR(wt, branch, title, body string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	return strings.TrimSpace(out), true, nil // gh imprime la URL del PR
+	return strings.TrimSpace(out), true, nil // gh prints the PR URL
 }
 
-// cmdPR: un PR por repo, en orden de repos.txt (= orden de merge). Primero crea/localiza todos,
-// luego pone en cada cuerpo los enlaces a todos. Con --dry-run solo muestra títulos y cuerpos.
+// cmdPR opens one PR per repo, in repos.txt order (= merge order). It first creates or finds all
+// of them, then writes the links to all of them into each body. With --dry-run it only prints titles and bodies.
 func cmdPR(args []string) error {
-	pos, o, err := parseCmd("pr", "pr <rama>", args, true)
+	pos, o, err := parseCmd("pr", "pr <branch>", args, true)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return usagef("uso: ws pr <rama> [--dry-run]")
+		return usagef("usage: ws pr <branch> [--dry-run]")
 	}
 	branch := pos[0]
 	if err := validBranch(branch); err != nil {
-		return usagef("rama %q: %v", branch, err)
+		return usagef("branch %q: %v", branch, err)
 	}
 	w, err := openHere()
 	if err != nil {
@@ -80,10 +80,10 @@ func cmdPR(args []string) error {
 	bdir := branchDir(w, branch)
 	repos, _, err := w.branchRepos(bdir)
 	if err != nil {
-		return failf("no existe la rama %s (carpeta %s): %v", branch, bdir, err)
+		return failf("no branch %s (folder %s): %v", branch, bdir, err)
 	}
 	if len(repos) == 0 {
-		return failf("la rama %s no tiene repos", branch)
+		return failf("branch %s has no repos", branch)
 	}
 	order := make([]string, len(repos))
 	for i, r := range repos {
@@ -100,22 +100,22 @@ func cmdPR(args []string) error {
 		}
 		step := prStep{Repo: r.Name, Title: strings.TrimSpace(subject)}
 		if o.dry {
-			step.Result = "simulado"
+			step.Result = "dry_run"
 		} else {
 			url, created, err := findOrCreatePR(wt, branch, step.Title, buildPRBody(r.Name, order, urls))
 			if err != nil {
-				return failf("PR de %s falló (ya creados: %s): %v (¿está la rama subida? ejecuta ws push)", r.Name, prList(steps), err)
+				return failf("PR for %s failed (already created: %s): %v (is the branch pushed? run ws push)", r.Name, prList(steps), err)
 			}
-			step.URL, step.Result = url, "ya existía"
+			step.URL, step.Result = url, "existing"
 			if created {
-				step.Result = "creado"
+				step.Result = "created"
 			}
 			urls[r.Name] = url
 		}
 		steps = append(steps, step)
 	}
 
-	// segunda pasada: cada PR enlaza a todos, con el orden de merge
+	// second pass: every PR links to all of them, in merge order
 	for i := range steps {
 		if o.dry {
 			steps[i].Body = buildPRBody(steps[i].Repo, order, urls)
@@ -124,20 +124,20 @@ func cmdPR(args []string) error {
 		wt := filepath.Join(bdir, steps[i].Repo)
 		body := buildPRBody(steps[i].Repo, order, urls)
 		if _, err := capture(wt, "gh", "pr", "edit", steps[i].URL, "--body", body); err != nil {
-			return failf("editar el cuerpo del PR de %s: %v", steps[i].Repo, err)
+			return failf("editing the body of the PR for %s: %v", steps[i].Repo, err)
 		}
 	}
 
 	return emit(o, map[string]any{"branch": branch, "merge_order": order, "prs": steps}, func(out io.Writer) {
-		fmt.Fprintf(out, "orden de merge: %s\n", strings.Join(order, " → "))
+		fmt.Fprintf(out, "merge order: %s\n", strings.Join(order, " → "))
 		for _, s := range steps {
-			u := s.URL
-			if u == "" {
-				u = "(sin crear: simulación)"
+			fmt.Fprintf(out, "%s: %s", s.Repo, strings.ReplaceAll(s.Result, "_", " "))
+			if s.URL != "" {
+				fmt.Fprintf(out, " %s", s.URL)
 			}
-			fmt.Fprintf(out, "%s: %s %s\n", s.Repo, s.Result, u)
+			fmt.Fprintln(out)
 			if o.dry {
-				fmt.Fprintf(out, "  título: %s\n  cuerpo:\n", s.Title)
+				fmt.Fprintf(out, "  title: %s\n  body:\n", s.Title)
 				for _, l := range strings.Split(strings.TrimRight(s.Body, "\n"), "\n") {
 					fmt.Fprintf(out, "    %s\n", l)
 				}
@@ -154,7 +154,7 @@ func prList(steps []prStep) string {
 		}
 	}
 	if len(names) == 0 {
-		return "ninguno"
+		return "none"
 	}
 	return strings.Join(names, ", ")
 }

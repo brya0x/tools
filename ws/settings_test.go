@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,10 +17,13 @@ func TestWriteSettingsBlocksSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !json.Valid(data) {
+		t.Fatalf("invalid JSON:\n%s", data)
+	}
 	s := string(data)
 	for _, want := range []string{`"Read(//Users/x/ws/.secrets/**)"`, `"Edit(//Users/x/ws/.secrets/**)"`, `"allowWrite": []`, `"failIfUnavailable": true`} {
 		if !strings.Contains(s, want) {
-			t.Errorf("falta %s en:\n%s", want, s)
+			t.Errorf("missing %s in:\n%s", want, s)
 		}
 	}
 }

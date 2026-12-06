@@ -1,5 +1,6 @@
-// ws: workspace multi-repo. Carpeta con repos.txt, repos clonados y carpetas de rama
-// (branches/<rama>/) con un git worktree por repo. Sustituye a ws.sh. Solo stdlib.
+// ws: multi-repo workspace tool. A workspace is a folder with repos.txt, cloned repos and
+// branch folders (branches/<branch>/) holding one git worktree per repo. Replaces ws.sh.
+// Standard library only.
 package main
 
 import (
@@ -12,14 +13,14 @@ import (
 	"sort"
 )
 
-// Códigos de salida: 0 ok, 1 fallo, 2 uso, 3 sin implementar.
+// Exit codes: 0 ok, 1 failure, 2 usage, 3 not implemented.
 const (
 	exitFail    = 1
 	exitUsage   = 2
 	exitNotImpl = 3
 )
 
-// cliErr es un error con código de salida y un código legible para --json.
+// cliErr is an error with an exit code and a machine-readable code for --json.
 type cliErr struct {
 	exit int
 	code string
@@ -36,10 +37,10 @@ func usagef(format string, a ...any) error {
 	return &cliErr{exitUsage, "usage", fmt.Sprintf(format, a...)}
 }
 
-// errHelp indica que --help ya se mostró; no es un fallo.
-var errHelp = errors.New("ayuda mostrada")
+// errHelp means --help was already printed; it is not a failure.
+var errHelp = errors.New("help shown")
 
-// cmdOpts son los flags comunes de los subcomandos.
+// cmdOpts holds the flags shared by subcommands.
 type cmdOpts struct {
 	json bool
 	dry  bool
@@ -51,15 +52,15 @@ type command struct {
 }
 
 var commands = map[string]command{
-	"init":         {"clona los repos de repos.txt y prepara .secrets/, branches/, .gitignore y CLAUDE.md", cmdInit},
-	"branch":       {"crea branches/<rama>/ con un worktree por repo (rama nueva, local o de origin)", cmdBranch},
-	"rm":           {"quita los worktrees de una rama y borra su carpeta (sin forzar nada)", cmdRm},
-	"status":       {"rama, cambios sin commit, commits sin subir y PR por repo", cmdStatus},
-	"push":         {"sube la rama a origin en cada repo (git push -u)", cmdPush},
-	"pr":           {"abre un PR por repo, enlazados entre sí y con orden de merge", cmdPR},
-	"install":      {"instala las dependencias de cada repo de la rama (go, npm, pnpm, yarn, composer)", cmdInstall},
-	"publish":      {"publica una librería (STUB: mecanismo de publicación sin decidir)", cmdPublish},
-	"link-secrets": {"enlaza secrets en un worktree (hook SessionStart: lee cwd del stdin; siempre exit 0)", cmdLinkSecrets},
+	"init":         {"clone the repos in repos.txt and set up .secrets/, branches/, .gitignore and CLAUDE.md", cmdInit},
+	"branch":       {"create branches/<branch>/ with one worktree per repo (new, local or origin branch)", cmdBranch},
+	"rm":           {"remove a branch's worktrees and its folder (never forces)", cmdRm},
+	"status":       {"branch, uncommitted changes, unpushed commits and PRs per repo; without a branch, lists branch folders and app worktrees", cmdStatus},
+	"push":         {"push the branch to origin in each repo (git push -u)", cmdPush},
+	"pr":           {"open one PR per repo, linked to each other, with the merge order", cmdPR},
+	"install":      {"install dependencies of each repo in the branch (go, npm, pnpm, yarn, composer)", cmdInstall},
+	"publish":      {"publish a library (STUB: publishing mechanism not decided yet)", cmdPublish},
+	"link-secrets": {"link secrets into a worktree (SessionStart hook: reads cwd from stdin; always exit 0)", cmdLinkSecrets},
 }
 
 func main() {
@@ -89,7 +90,7 @@ func dispatch(args []string) error {
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
-		return usagef("comando desconocido %q (mira: ws --help)", args[0])
+		return usagef("unknown command %q (see: ws --help)", args[0])
 	}
 	if err := cmd.run(args[1:]); err != nil && !errors.Is(err, errHelp) {
 		return err
@@ -98,47 +99,46 @@ func dispatch(args []string) error {
 }
 
 func printTop(w io.Writer) {
-	fmt.Fprint(w, "uso: ws <comando> [argumentos] [--json]\n\ncomandos:\n")
+	fmt.Fprint(w, "usage: ws <command> [arguments] [--json]\n\ncommands:\n")
 	names := make([]string, 0, len(commands))
 	for n := range commands {
 		names = append(names, n)
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		fmt.Fprintf(w, "  %-8s %s\n", n, commands[n].summary)
+		fmt.Fprintf(w, "  %-13s %s\n", n, commands[n].summary)
 	}
-	fmt.Fprint(w, "\nws <comando> --help muestra los flags. --json da salida para máquinas (también en errores).\n")
-	fmt.Fprint(w, "Códigos de salida: 0 ok, 1 fallo, 2 uso, 3 sin implementar.\n")
+	fmt.Fprint(w, "\nRun 'ws <command> --help' for its flags. --json gives machine-readable output (errors too).\n")
+	fmt.Fprint(w, "Exit codes: 0 ok, 1 failure, 2 usage, 3 not implemented.\n")
 }
 
+// wantsJSON reports whether --json (or -json) appears anywhere in args.
 func wantsJSON(args []string) bool {
 	for _, a := range args {
-		if a == "--json" {
+		if a == "--json" || a == "-json" {
 			return true
 		}
 	}
 	return false
 }
 
-// parseCmd lee los flags de un subcomando. Acepta flags antes o después de los posicionales.
+// parseCmd reads a subcommand's flags. Flags are accepted before or after positional arguments.
 func parseCmd(name, usage string, args []string, dryRun bool) ([]string, cmdOpts, error) {
 	var o cmdOpts
 	fset := flag.NewFlagSet(name, flag.ContinueOnError)
 	fset.SetOutput(io.Discard)
-	fset.BoolVar(&o.json, "json", false, "salida JSON (para agentes)")
+	fset.BoolVar(&o.json, "json", false, "JSON output (for agents)")
 	if dryRun {
-		fset.BoolVar(&o.dry, "dry-run", false, "muestra lo que haría, sin hacerlo")
+		fset.BoolVar(&o.dry, "dry-run", false, "show what would happen, without doing it")
 	}
 	var pos []string
 	for {
 		if err := fset.Parse(args); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				fmt.Fprintf(os.Stdout, "uso: ws %s\n\n", usage)
-				fset.SetOutput(os.Stdout)
-				fset.PrintDefaults()
+				printHelp(os.Stdout, usage, dryRun)
 				return nil, o, errHelp
 			}
-			return nil, o, usagef("%v (mira: ws %s --help)", err, name)
+			return nil, o, usagef("%v (see: ws %s --help)", err, name)
 		}
 		rest := fset.Args()
 		if len(rest) == 0 {
@@ -149,7 +149,16 @@ func parseCmd(name, usage string, args []string, dryRun bool) ([]string, cmdOpts
 	}
 }
 
-// emit escribe el resultado: JSON si se pidió, si no el texto de la función text.
+func printHelp(w io.Writer, usage string, dryRun bool) {
+	fmt.Fprintf(w, "usage: ws %s\n\nflags:\n", usage)
+	fmt.Fprintf(w, "  --json      JSON output (for agents)\n")
+	if dryRun {
+		fmt.Fprintf(w, "  --dry-run   show what would happen, without doing it\n")
+	}
+	fmt.Fprintf(w, "  --help      show this help\n")
+}
+
+// emit writes the result: JSON when requested, otherwise the human text from text.
 func emit(o cmdOpts, v any, text func(w io.Writer)) error {
 	if o.json {
 		enc := json.NewEncoder(os.Stdout)
@@ -160,7 +169,7 @@ func emit(o cmdOpts, v any, text func(w io.Writer)) error {
 	return nil
 }
 
-// openHere abre el workspace que contiene el directorio actual.
+// openHere opens the workspace that contains the current directory.
 func openHere() (*workspace, error) {
 	wd, err := os.Getwd()
 	if err != nil {

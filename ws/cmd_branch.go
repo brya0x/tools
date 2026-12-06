@@ -12,11 +12,11 @@ func branchDir(w *workspace, branch string) string {
 	return filepath.Join(w.Root, "branches", branch)
 }
 
-// addWorktree crea el worktree de branch en wt: rama local, rama de origin, o rama nueva desde
-// el HEAD del checkout del repo. Si wt ya existe, no hace nada.
+// addWorktree creates the worktree for branch at wt: a local branch, an origin branch, or a new
+// branch from the repo checkout's HEAD. If wt already exists it does nothing.
 func addWorktree(repoDir, branch, wt string) (string, error) {
 	if _, err := os.Stat(wt); err == nil {
-		return "ya existía", nil
+		return "existing", nil
 	}
 	if err := os.MkdirAll(filepath.Dir(wt), 0o755); err != nil {
 		return "", err
@@ -28,34 +28,34 @@ func addWorktree(repoDir, branch, wt string) (string, error) {
 	switch {
 	case exists("refs/heads/" + branch):
 		_, err := git(repoDir, "worktree", "add", wt, branch)
-		return "rama local", err
+		return "local", err
 	case exists("refs/remotes/origin/" + branch):
 		_, err := git(repoDir, "worktree", "add", "--track", "-b", branch, wt, "origin/"+branch)
-		return "rama de origin", err
+		return "remote", err
 	default:
 		_, err := git(repoDir, "worktree", "add", "-b", branch, wt)
-		return "rama nueva desde HEAD", err
+		return "new", err
 	}
 }
 
 type branchStep struct {
 	Repo     string `json:"repo"`
 	Worktree string `json:"worktree"`
-	State    string `json:"state"`
+	State    string `json:"state"` // local | remote | new | existing
 }
 
-// cmdBranch: branches/<rama>/ con un worktree por repo, secrets enlazados y bloqueo de la carpeta.
+// cmdBranch creates branches/<branch>/ with one worktree per repo, links secrets and writes the lock.
 func cmdBranch(args []string) error {
-	pos, o, err := parseCmd("branch", "branch <rama> <repo>...", args, false)
+	pos, o, err := parseCmd("branch", "branch <branch> <repo>...", args, false)
 	if err != nil {
 		return err
 	}
 	if len(pos) < 2 {
-		return usagef("uso: ws branch <rama> <repo>...")
+		return usagef("usage: ws branch <branch> <repo>...")
 	}
 	branch, names := pos[0], pos[1:]
 	if err := validBranch(branch); err != nil {
-		return usagef("rama %q: %v", branch, err)
+		return usagef("branch %q: %v", branch, err)
 	}
 	w, err := openHere()
 	if err != nil {
@@ -66,11 +66,11 @@ func cmdBranch(args []string) error {
 	for _, n := range names {
 		r, ok := w.find(n)
 		if !ok {
-			return failf("no hay repo %q en repos.txt", n)
+			return failf("no repo %q in repos.txt", n)
 		}
 		repoDir := filepath.Join(w.Root, r.Name)
 		if _, err := os.Stat(filepath.Join(repoDir, ".git")); err != nil {
-			return failf("%s no está clonado; ejecuta ws init", r.Name)
+			return failf("%s is not cloned; run ws init", r.Name)
 		}
 		wt := filepath.Join(bdir, r.Name)
 		state, err := addWorktree(repoDir, branch, wt)
@@ -78,7 +78,7 @@ func cmdBranch(args []string) error {
 			return failf("%s: %v", r.Name, err)
 		}
 		if err := linkSecrets(wt); err != nil {
-			return failf("secrets de %s: %v", r.Name, err)
+			return failf("secrets of %s: %v", r.Name, err)
 		}
 		steps = append(steps, branchStep{r.Name, wt, state})
 	}
@@ -98,22 +98,22 @@ func cmdBranch(args []string) error {
 		for _, s := range steps {
 			fmt.Fprintf(out, "  %s (%s)\n", s.Repo, s.State)
 		}
-		fmt.Fprintln(out, "Abre una sesión en esa carpeta.")
+		fmt.Fprintln(out, "Open a session in that folder.")
 	})
 }
 
-// cmdRm quita los worktrees (sin --force) y borra la carpeta. Si algo falla, no borra la carpeta.
+// cmdRm removes the worktrees (never with --force) and the folder. If anything is dirty, it removes nothing.
 func cmdRm(args []string) error {
-	pos, o, err := parseCmd("rm", "rm <rama>", args, false)
+	pos, o, err := parseCmd("rm", "rm <branch>", args, false)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return usagef("uso: ws rm <rama>")
+		return usagef("usage: ws rm <branch>")
 	}
 	branch := pos[0]
 	if err := validBranch(branch); err != nil {
-		return usagef("rama %q: %v", branch, err)
+		return usagef("branch %q: %v", branch, err)
 	}
 	w, err := openHere()
 	if err != nil {
@@ -121,19 +121,19 @@ func cmdRm(args []string) error {
 	}
 	bdir := branchDir(w, branch)
 	if !within(filepath.Join(w.Root, "branches"), bdir) {
-		return usagef("la rama %q no apunta dentro de branches/", branch)
+		return usagef("branch %q does not resolve inside branches/", branch)
 	}
 	if _, err := os.Stat(bdir); err != nil {
-		return failf("no existe la rama %s (carpeta %s)", branch, bdir)
+		return failf("no branch %s (folder %s)", branch, bdir)
 	}
 	repos, extra, err := w.branchRepos(bdir)
 	if err != nil {
 		return err
 	}
 	if len(extra) > 0 {
-		return failf("%s tiene archivos que no son worktrees (%s); no borro nada, muévelos tú", bdir, strings.Join(extra, ", "))
+		return failf("%s has entries that are not worktrees (%s); removed nothing, move them yourself", bdir, strings.Join(extra, ", "))
 	}
-	// todo o nada: revisa todos los worktrees antes de quitar ninguno
+	// all or nothing: check every worktree before removing any
 	var dirty []string
 	for _, r := range repos {
 		if out, err := git(filepath.Join(bdir, r.Name), "status", "--porcelain"); err != nil {
@@ -143,27 +143,27 @@ func cmdRm(args []string) error {
 		}
 	}
 	if len(dirty) > 0 {
-		return failf("cambios sin commit en %s; no quito nada. Haz commit o descarta tú, y reintenta", strings.Join(dirty, ", "))
+		return failf("uncommitted changes in %s; removed nothing. Commit or discard them, then retry", strings.Join(dirty, ", "))
 	}
 	removed := []string{}
 	for _, r := range repos {
 		wt := filepath.Join(bdir, r.Name)
 		if _, err := git(filepath.Join(w.Root, r.Name), "worktree", "remove", wt); err != nil {
-			return failf("%s: no se pudo quitar el worktree. Quitados: [%s]. No borro la carpeta. Detalle: %v",
+			return failf("%s: could not remove the worktree. Removed: [%s]. Keeping the folder. Detail: %v",
 				r.Name, strings.Join(removed, ", "), err)
 		}
 		removed = append(removed, r.Name)
 	}
 	if err := os.RemoveAll(bdir); err != nil {
-		return failf("worktrees quitados, pero no pude borrar %s: %v", bdir, err)
+		return failf("worktrees removed, but could not delete %s: %v", bdir, err)
 	}
-	// quita las carpetas padre vacías (ramas con "/"), sin salir de branches/
+	// remove empty parent folders (branches with "/"), never leaving branches/
 	for p := filepath.Dir(bdir); within(filepath.Join(w.Root, "branches"), p); p = filepath.Dir(p) {
 		if os.Remove(p) != nil {
 			break
 		}
 	}
 	return emit(o, map[string]any{"branch": branch, "removed": removed}, func(out io.Writer) {
-		fmt.Fprintf(out, "rama %s eliminada; las ramas de git se quedan\n", branch)
+		fmt.Fprintf(out, "branch %s removed; git branches are kept\n", branch)
 	})
 }

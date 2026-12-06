@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// capture ejecuta name en dir ("" = actual) y devuelve stdout. Sin prompts interactivos.
+// capture runs name in dir ("" = current directory) and returns stdout. Never prompts.
 func capture(dir, name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
@@ -27,7 +27,7 @@ func capture(dir, name string, args ...string) (string, error) {
 
 func git(dir string, args ...string) (string, error) { return capture(dir, "git", args...) }
 
-// lines parte una salida de git en líneas (nil si está vacía).
+// lines splits command output into lines (nil when empty).
 func lines(s string) []string {
 	s = strings.TrimRight(s, "\n")
 	if s == "" {

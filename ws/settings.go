@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 )
 
-// writeSettings escribe el bloqueo de secrets: deny para las herramientas y sandbox para lo que se
-// ejecute. allowWrite son las rutas con escritura extra (los .git de los repos de una rama, para
-// poder hacer commit desde la carpeta de la rama).
+// writeSettings writes the secrets lock: deny rules for the tools and a sandbox for everything
+// that runs. allowWrite lists the extra writable paths (the .git of each repo in a branch, so
+// commits work from the branch folder).
 func writeSettings(path, root string, allowWrite []string) error {
 	secrets := filepath.Join(root, ".secrets")
 	if allowWrite == nil {
@@ -17,7 +17,7 @@ func writeSettings(path, root string, allowWrite []string) error {
 	s := map[string]any{
 		"permissions": map[string]any{"deny": []string{
 			"Read(**/.env*)", "Edit(**/.env*)",
-			"Read(/" + secrets + "/**)", "Edit(/" + secrets + "/**)", // "//ruta" absoluta, como en ws.sh
+			"Read(/" + secrets + "/**)", "Edit(/" + secrets + "/**)", // "//path" = absolute path in permission rules
 		}},
 		"sandbox": map[string]any{
 			"enabled":                  true,

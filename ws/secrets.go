@@ -8,9 +8,10 @@ import (
 	"strings"
 )
 
-// linkSecrets enlaza los archivos de <root>/.secrets/<repo>/ en el checkout o worktree wt, con la
-// misma ruta relativa, y los añade a .git/info/exclude para que git no los vea. No lee su contenido.
-// El workspace se deduce del .git común: <root>/<repo>/.git (vale también para worktrees de la app).
+// linkSecrets links the files of <root>/.secrets/<repo>/ into the checkout or worktree wt, at the
+// same relative path, and adds them to .git/info/exclude so git ignores them. It never reads their
+// contents. The workspace is derived from the common git dir <root>/<repo>/.git, which also works
+// for worktrees created by the app.
 func linkSecrets(wt string) error {
 	common, err := git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
@@ -37,7 +38,7 @@ func linkSecrets(wt string) error {
 		}
 		dst := filepath.Join(wt, rel)
 		if _, err := os.Lstat(dst); err == nil {
-			return nil // ya existe (archivo o enlace): no se pisa
+			return nil // already exists (file or link): never overwritten
 		}
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
@@ -45,14 +46,14 @@ func linkSecrets(wt string) error {
 		if err := os.Symlink(p, dst); err != nil {
 			return err
 		}
-		if _, err := git(wt, "check-ignore", "-q", rel); err != nil { // no ignorado: que git no lo vea
+		if _, err := git(wt, "check-ignore", "-q", rel); err != nil { // not ignored: hide it from git
 			return appendLine(exclude, "/"+filepath.ToSlash(rel))
 		}
 		return nil
 	})
 }
 
-// appendLine añade line a file si no está ya como línea exacta; crea el archivo si falta.
+// appendLine appends line to file unless it is already an exact line; creates the file if missing.
 func appendLine(file, line string) error {
 	data, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

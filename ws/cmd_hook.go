@@ -8,15 +8,32 @@ import (
 	"strings"
 )
 
-// cmdLinkSecrets enlaza los secrets en un worktree creado por la app. Pensado como hook SessionStart:
-// lee el "cwd" del JSON de stdin (en la app CLAUDE_PROJECT_DIR es el repo principal, no el worktree).
-// Siempre sale con 0: un hook que falla no debe bloquear la sesión; los errores van a stderr.
-// Uso manual: ws link-secrets [carpeta]
+const linkSecretsUsage = `usage: ws link-secrets [folder]
+
+Links the secrets of a worktree. Meant as a SessionStart hook: with no folder it reads
+the "cwd" field from the hook's JSON on stdin. Always exits 0; errors go to stderr.
+
+flags:
+  --help      show this help
+`
+
+// cmdLinkSecrets links the secrets into a worktree created by the app. Meant as a SessionStart hook:
+// it reads the "cwd" from the JSON on stdin (in the app CLAUDE_PROJECT_DIR is the main repo, not the worktree).
+// It always exits 0 so a failing hook never blocks a session.
 func cmdLinkSecrets(args []string) error {
+	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "-help") {
+		fmt.Fprint(os.Stdout, linkSecretsUsage)
+		return nil
+	}
 	dir := ""
 	if len(args) > 0 {
 		dir = args[0]
 	} else {
+		// on a terminal there is no hook input: show the usage instead of waiting for stdin
+		if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+			fmt.Fprint(os.Stdout, linkSecretsUsage)
+			return nil
+		}
 		var in struct {
 			Cwd string `json:"cwd"`
 		}

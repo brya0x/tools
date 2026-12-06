@@ -9,22 +9,22 @@ import (
 
 type pushStep struct {
 	Repo        string `json:"repo"`
-	Result      string `json:"result"`
-	Uncommitted int    `json:"uncommitted"` // líneas sin commit: NO se suben
+	Result      string `json:"result"`      // pushed | dry_run
+	Uncommitted int    `json:"uncommitted"` // uncommitted lines: NOT pushed
 }
 
-// cmdPush sube la rama a origin en cada repo, en orden de repos.txt. Se para en el primer error.
+// cmdPush pushes the branch to origin in each repo, in repos.txt order. Stops at the first error.
 func cmdPush(args []string) error {
-	pos, o, err := parseCmd("push", "push <rama>", args, true)
+	pos, o, err := parseCmd("push", "push <branch>", args, true)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return usagef("uso: ws push <rama> [--dry-run]")
+		return usagef("usage: ws push <branch> [--dry-run]")
 	}
 	branch := pos[0]
 	if err := validBranch(branch); err != nil {
-		return usagef("rama %q: %v", branch, err)
+		return usagef("branch %q: %v", branch, err)
 	}
 	w, err := openHere()
 	if err != nil {
@@ -33,7 +33,7 @@ func cmdPush(args []string) error {
 	bdir := branchDir(w, branch)
 	repos, _, err := w.branchRepos(bdir)
 	if err != nil {
-		return failf("no existe la rama %s (carpeta %s): %v", branch, bdir, err)
+		return failf("no branch %s (folder %s): %v", branch, bdir, err)
 	}
 	steps := []pushStep{}
 	for _, r := range repos {
@@ -43,26 +43,26 @@ func cmdPush(args []string) error {
 			step.Uncommitted = len(lines(out))
 		}
 		gargs := []string{"push", "-u", "origin", branch}
-		result := "subido"
+		result := "pushed"
 		if o.dry {
 			gargs = append(gargs, "--dry-run")
-			result = "simulado"
+			result = "dry_run"
 		}
 		if _, err := git(wt, gargs...); err != nil {
 			done := []string{}
 			for _, s := range steps {
 				done = append(done, s.Repo)
 			}
-			return failf("push de %s falló (ya estaban: [%s]): %v", r.Name, strings.Join(done, ", "), err)
+			return failf("push of %s failed (already done: [%s]): %v", r.Name, strings.Join(done, ", "), err)
 		}
 		step.Result = result
 		steps = append(steps, step)
 	}
 	return emit(o, map[string]any{"branch": branch, "repos": steps}, func(out io.Writer) {
 		for _, s := range steps {
-			fmt.Fprintf(out, "%s: %s\n", s.Repo, s.Result)
+			fmt.Fprintf(out, "%s: %s\n", s.Repo, map[string]string{"pushed": "pushed", "dry_run": "dry run"}[s.Result])
 			if s.Uncommitted > 0 {
-				fmt.Fprintf(out, "  aviso: %d cambios sin commit; no se suben\n", s.Uncommitted)
+				fmt.Fprintf(out, "  warning: %d uncommitted changes; not pushed\n", s.Uncommitted)
 			}
 		}
 	})

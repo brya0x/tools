@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// installSteps decide qué instalar mirando los archivos del repo. No ejecuta nada.
+// installSteps decides what to install by looking at the repo's files. It runs nothing.
 func installSteps(dir string) [][]string {
 	has := func(f string) bool {
 		_, err := os.Stat(filepath.Join(dir, f))
@@ -37,7 +37,7 @@ func installSteps(dir string) [][]string {
 	return steps
 }
 
-// runTool ejecuta argv en dir; su salida va a stderr para no ensuciar --json.
+// runTool runs argv in dir; its output goes to stderr so --json stays clean.
 func runTool(dir string, argv ...string) error {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = dir
@@ -48,22 +48,22 @@ func runTool(dir string, argv ...string) error {
 type installStep struct {
 	Repo    string `json:"repo"`
 	Command string `json:"command,omitempty"`
-	Result  string `json:"result"`
+	Result  string `json:"result"` // ok | dry_run | none
 }
 
-// cmdInstall instala las dependencias de cada worktree de la rama. Ojo: npm/composer ejecutan
-// scripts del repo; es lo que se pide al usar este comando.
+// cmdInstall installs dependencies in each worktree of the branch. Note: npm and composer run
+// the repo's scripts; that is what this command is asked to do.
 func cmdInstall(args []string) error {
-	pos, o, err := parseCmd("install", "install <rama>", args, true)
+	pos, o, err := parseCmd("install", "install <branch>", args, true)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return usagef("uso: ws install <rama> [--dry-run]")
+		return usagef("usage: ws install <branch> [--dry-run]")
 	}
 	branch := pos[0]
 	if err := validBranch(branch); err != nil {
-		return usagef("rama %q: %v", branch, err)
+		return usagef("branch %q: %v", branch, err)
 	}
 	w, err := openHere()
 	if err != nil {
@@ -72,24 +72,24 @@ func cmdInstall(args []string) error {
 	bdir := branchDir(w, branch)
 	repos, _, err := w.branchRepos(bdir)
 	if err != nil {
-		return failf("no existe la rama %s (carpeta %s): %v", branch, bdir, err)
+		return failf("no branch %s (folder %s): %v", branch, bdir, err)
 	}
 	steps := []installStep{}
 	for _, r := range repos {
 		wt := filepath.Join(bdir, r.Name)
 		plan := installSteps(wt)
 		if len(plan) == 0 {
-			steps = append(steps, installStep{Repo: r.Name, Result: "sin paso de instalación detectado"})
+			steps = append(steps, installStep{Repo: r.Name, Result: "none"})
 			continue
 		}
 		for _, argv := range plan {
 			cmdline := strings.Join(argv, " ")
 			if o.dry {
-				steps = append(steps, installStep{Repo: r.Name, Command: cmdline, Result: "simulado"})
+				steps = append(steps, installStep{Repo: r.Name, Command: cmdline, Result: "dry_run"})
 				continue
 			}
 			if err := runTool(wt, argv...); err != nil {
-				return failf("%s: `%s` falló: %v", r.Name, cmdline, err)
+				return failf("%s: `%s` failed: %v", r.Name, cmdline, err)
 			}
 			steps = append(steps, installStep{Repo: r.Name, Command: cmdline, Result: "ok"})
 		}
@@ -97,32 +97,10 @@ func cmdInstall(args []string) error {
 	return emit(o, map[string]any{"branch": branch, "steps": steps}, func(out io.Writer) {
 		for _, s := range steps {
 			if s.Command == "" {
-				fmt.Fprintf(out, "%s: %s\n", s.Repo, s.Result)
+				fmt.Fprintf(out, "%s: no install step detected\n", s.Repo)
 				continue
 			}
-			fmt.Fprintf(out, "%s: `%s` %s\n", s.Repo, s.Command, s.Result)
+			fmt.Fprintf(out, "%s: `%s` %s\n", s.Repo, s.Command, map[string]string{"ok": "done", "dry_run": "dry run"}[s.Result])
 		}
 	})
-}
-
-// cmdPublish es un STUB: el mecanismo de publicación de la librería (npm privado, GitHub Packages
-// u otro) no está decidido. Falla a propósito con código 3. Cuando se decida, sustituir el cuerpo.
-func cmdPublish(args []string) error {
-	pos, _, err := parseCmd("publish", "publish <repo>", args, true)
-	if err != nil {
-		return err
-	}
-	if len(pos) != 1 {
-		return usagef("uso: ws publish <repo>")
-	}
-	w, err := openHere()
-	if err != nil {
-		return err
-	}
-	if _, ok := w.find(pos[0]); !ok {
-		return failf("no hay repo %q en repos.txt", pos[0])
-	}
-	return &cliErr{exitNotImpl, "not_implemented", fmt.Sprintf(
-		"publish %s: sin implementar. El mecanismo de publicación (npm privado, GitHub Packages u otro) no está decidido. No se ha publicado nada.",
-		pos[0])}
 }

@@ -1,19 +1,19 @@
-## Dónde se trabaja
+## Where work happens
 
-- **Nunca en la raíz del workspace ni en los repos directamente** (son el checkout de la rama principal).
-- Todo cambio, en uno o varios repos, va en una carpeta de rama: `/ws branch <rama> <repo>...` crea `branches/<rama>/` con un worktree de cada repo, todos en la rama `<rama>`. Se abre una sesión en esa carpeta.
+- **Never in the workspace root or directly in the repos** (they are the main-branch checkouts).
+- Every change, in one or several repos, goes in a branch folder: `ws branch <branch> <repo>...` creates `branches/<branch>/` with one worktree per repo, all on `<branch>`. Open a session in that folder.
 
-## Trabajar en una carpeta de rama (`branches/<rama>/`)
+## Working in a branch folder (`branches/<branch>/`)
 
-- Cada subcarpeta es un repo git distinto, ya en la rama `<rama>`. No cambies de rama ni crees otras.
-- Git siempre por repo: `git -C <repo> status`, `git -C <repo> commit ...`. Un commit solo contiene cambios de un repo; haz commit en cada repo que tenga cambios.
-- Antes de hacer commit, revisa `git -C <repo> diff` de cada repo y di qué repos cambiaron.
-- **Nunca commitees rutas a otro repo** (`../<repo>/...`, `file:../`, `npm link`). Entre repos se depende por versión de paquete o por la API. Si hace falta enlazar en local para probar, no lo incluyas en el commit y dilo.
-- Push y PR solo cuando el usuario lo pida: uno por repo (`git -C <repo> push -u origin <rama>`), cada PR enlaza a los otros y dice el orden de merge.
-- En un worktree nuevo, corre la instalación del repo antes de empezar.
-- Al terminar, el usuario borra la carpeta con `/ws rm <rama>`.
+- Each subfolder is a different git repo, already on `<branch>`. Do not switch branches or create others.
+- Git always per repo: `git -C <repo> status`, `git -C <repo> commit ...`. A commit contains changes from one repo only; commit in each repo that has changes.
+- Before committing, review `git -C <repo> diff` for each repo and say which repos changed.
+- **Never commit paths into another repo** (`../<repo>/...`, `file:../`, `npm link`). Repos depend on each other by package version or by API. If you need a local link to test, keep it out of the commit and say so.
+- Push and PR only when the user asks: one per repo (`git -C <repo> push -u origin <branch>`); each PR links to the others and states the merge order.
+- After creating a new worktree, run that repo's install step before starting.
+- When finished, the user removes the folder with `ws rm <branch>`.
 
 ## Secrets
 
-- Los secrets viven en `.secrets/<repo>/` y aparecen en cada checkout como enlaces (`.env` …). No se pueden leer (sandbox). No lo intentes.
-- Lo que necesite secrets (servidores, scripts con `.env`) lo arranca el usuario. Dile el comando.
+- Secrets live in `.secrets/<repo>/` and appear in each checkout as links (`.env` and so on). They cannot be read (sandbox). Do not try.
+- Anything that needs secrets (servers, scripts that read `.env`) is started by the user. Tell them the command.

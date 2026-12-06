@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"ws/internal/git"
 )
 
 // fixture creates a workspace whose repo origin is a local bare repo, and returns the real root path.
@@ -38,7 +39,7 @@ func must(t *testing.T, err error) {
 
 func gitT(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	out, err := git(dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t.t"}, args...)...)
+	out, err := git.Run(dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t.t"}, args...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,9 +141,9 @@ func TestStatusFindsAppWorktrees(t *testing.T) {
 	gitT(t, repo1, "worktree", "add", "-q", "-b", "app1", filepath.Join(repo1, ".claude", "worktrees", "app1"))
 	w, err := openHere()
 	must(t, err)
-	got := appWorktrees(w)
+	got := w.AppWorktrees()
 	if len(got) != 1 || got[0].Branch != "app1" || got[0].Repo != "repo1" {
-		t.Fatalf("appWorktrees = %+v", got)
+		t.Fatalf("AppWorktrees = %+v", got)
 	}
 }
 

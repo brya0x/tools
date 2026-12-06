@@ -1,4 +1,4 @@
-package main
+package workspace
 
 import (
 	"errors"
@@ -10,11 +10,13 @@ import (
 	"strings"
 )
 
-type repo struct{ Name, URL string }
+// Repo is one line of repos.txt.
+type Repo struct{ Name, URL string }
 
-type workspace struct {
+// Workspace is a folder with repos.txt.
+type Workspace struct {
 	Root  string
-	Repos []repo // repos.txt order = PR merge order
+	Repos []Repo // repos.txt order = PR merge order
 }
 
 var repoNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -22,9 +24,9 @@ var repoNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // Names that clash with the workspace layout.
 var reservedRepoNames = map[string]bool{"branches": true, ".secrets": true}
 
-// parseRepos reads repos.txt: one "<name> <git-url>" line per repo; # starts a comment.
-func parseRepos(src string) ([]repo, error) {
-	var out []repo
+// ParseRepos reads repos.txt: one "<name> <git-url>" line per repo; # starts a comment.
+func ParseRepos(src string) ([]Repo, error) {
+	var out []Repo
 	seen := map[string]bool{}
 	for i, line := range strings.Split(src, "\n") {
 		t := strings.TrimSpace(line)
@@ -46,7 +48,7 @@ func parseRepos(src string) ([]repo, error) {
 			return nil, fmt.Errorf("repos.txt line %d: duplicate repo %q", i+1, name)
 		}
 		seen[name] = true
-		out = append(out, repo{name, url})
+		out = append(out, Repo{name, url})
 	}
 	if len(out) == 0 {
 		return nil, errors.New("repos.txt has no repos")
@@ -54,40 +56,40 @@ func parseRepos(src string) ([]repo, error) {
 	return out, nil
 }
 
-// openWorkspace walks up from dir until it finds repos.txt (as ws.sh did).
-func openWorkspace(dir string) (*workspace, error) {
+// Open walks up from dir until it finds repos.txt (as ws.sh did).
+func Open(dir string) (*Workspace, error) {
 	for d := dir; ; {
 		data, err := os.ReadFile(filepath.Join(d, "repos.txt"))
 		if err == nil {
-			repos, err := parseRepos(string(data))
+			repos, err := ParseRepos(string(data))
 			if err != nil {
 				return nil, err
 			}
-			return &workspace{Root: d, Repos: repos}, nil
+			return &Workspace{Root: d, Repos: repos}, nil
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
 		parent := filepath.Dir(d)
 		if parent == d {
-			return nil, failf("no repos.txt in %s or any parent directory", dir)
+			return nil, fmt.Errorf("no repos.txt in %s or any parent directory", dir)
 		}
 		d = parent
 	}
 }
 
-func (w *workspace) find(name string) (repo, bool) {
+func (w *Workspace) Find(name string) (Repo, bool) {
 	for _, r := range w.Repos {
 		if r.Name == name {
 			return r, true
 		}
 	}
-	return repo{}, false
+	return Repo{}, false
 }
 
-// branchRepos returns the repos with a worktree in bdir (in repos.txt order) and the entries of
+// BranchRepos returns the repos with a worktree in bdir (in repos.txt order) and the entries of
 // bdir that are not worktrees of known repos (.claude is ignored).
-func (w *workspace) branchRepos(bdir string) ([]repo, []string, error) {
+func (w *Workspace) BranchRepos(bdir string) ([]Repo, []string, error) {
 	entries, err := os.ReadDir(bdir)
 	if err != nil {
 		return nil, nil, err
@@ -106,7 +108,7 @@ func (w *workspace) branchRepos(bdir string) ([]repo, []string, error) {
 			extra = append(extra, n)
 		}
 	}
-	var out []repo
+	var out []Repo
 	for _, r := range w.Repos {
 		if have[r.Name] {
 			out = append(out, r)

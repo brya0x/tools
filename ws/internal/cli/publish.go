@@ -1,4 +1,4 @@
-package main
+package cli
 
 import "fmt"
 
@@ -16,7 +16,7 @@ func cmdPublish(args []string) error {
 	if err != nil {
 		return err
 	}
-	if _, ok := w.find(pos[0]); !ok {
+	if _, ok := w.Find(pos[0]); !ok {
 		return failf("no repo %q in repos.txt", pos[0])
 	}
 	return &cliErr{exitNotImpl, "not_implemented", fmt.Sprintf(

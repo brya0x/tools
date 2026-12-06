@@ -1,4 +1,4 @@
-package main
+package workspace
 
 import (
 	"os"
@@ -9,11 +9,11 @@ import (
 
 func TestParseRepos(t *testing.T) {
 	src := "# comment\n\nexample-3 git@x:3.git\n  example-2   https://x/2.git  \n"
-	got, err := parseRepos(src)
+	got, err := ParseRepos(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []repo{{"example-3", "git@x:3.git"}, {"example-2", "https://x/2.git"}}
+	want := []Repo{{"example-3", "git@x:3.git"}, {"example-2", "https://x/2.git"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -31,7 +31,7 @@ func TestParseReposRejects(t *testing.T) {
 		"url with dash":  "a -u\n",
 	}
 	for name, src := range cases {
-		if _, err := parseRepos(src); err == nil {
+		if _, err := ParseRepos(src); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
@@ -46,7 +46,7 @@ func TestOpenWorkspaceWalksUp(t *testing.T) {
 	if err := os.MkdirAll(deep, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	w, err := openWorkspace(deep)
+	w, err := Open(deep)
 	if err != nil {
 		t.Fatal(err)
 	}

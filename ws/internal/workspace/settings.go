@@ -1,4 +1,4 @@
-package main
+package workspace
 
 import (
 	"encoding/json"
@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 )
 
-// writeSettings writes the secrets lock: deny rules for the tools and a sandbox for everything
+// WriteSettings writes the secrets lock: deny rules for the tools and a sandbox for everything
 // that runs. allowWrite lists the extra writable paths (the .git of each repo in a branch, so
 // commits work from the branch folder).
-func writeSettings(path, root string, allowWrite []string) error {
+func WriteSettings(path, root string, allowWrite []string) error {
 	secrets := filepath.Join(root, ".secrets")
 	if allowWrite == nil {
 		allowWrite = []string{}

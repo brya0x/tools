@@ -1,10 +1,12 @@
-package main
+package cli
 
 import (
 	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
+	"ws/internal/git"
+	"ws/internal/workspace"
 )
 
 type pushStep struct {
@@ -23,15 +25,15 @@ func cmdPush(args []string) error {
 		return usagef("usage: ws push <branch> [--dry-run]")
 	}
 	branch := pos[0]
-	if err := validBranch(branch); err != nil {
+	if err := workspace.ValidBranch(branch); err != nil {
 		return usagef("branch %q: %v", branch, err)
 	}
 	w, err := openHere()
 	if err != nil {
 		return err
 	}
-	bdir := branchDir(w, branch)
-	repos, _, err := w.branchRepos(bdir)
+	bdir := w.BranchDir(branch)
+	repos, _, err := w.BranchRepos(bdir)
 	if err != nil {
 		return failf("no branch %s (folder %s): %v", branch, bdir, err)
 	}
@@ -39,8 +41,8 @@ func cmdPush(args []string) error {
 	for _, r := range repos {
 		wt := filepath.Join(bdir, r.Name)
 		step := pushStep{Repo: r.Name}
-		if out, err := git(wt, "status", "--porcelain"); err == nil {
-			step.Uncommitted = len(lines(out))
+		if out, err := git.Run(wt, "status", "--porcelain"); err == nil {
+			step.Uncommitted = len(git.Lines(out))
 		}
 		gargs := []string{"push", "-u", "origin", branch}
 		result := "pushed"
@@ -48,7 +50,7 @@ func cmdPush(args []string) error {
 			gargs = append(gargs, "--dry-run")
 			result = "dry_run"
 		}
-		if _, err := git(wt, gargs...); err != nil {
+		if _, err := git.Run(wt, gargs...); err != nil {
 			done := []string{}
 			for _, s := range steps {
 				done = append(done, s.Repo)

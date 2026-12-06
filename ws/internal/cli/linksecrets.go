@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"ws/internal/workspace"
 )
 
 const linkSecretsUsage = `usage: ws link-secrets [folder]
@@ -45,7 +46,7 @@ func cmdLinkSecrets(args []string) error {
 	if strings.TrimSpace(dir) == "" {
 		return nil
 	}
-	if err := linkSecrets(dir); err != nil {
+	if err := workspace.LinkSecrets(dir); err != nil {
 		fmt.Fprintf(os.Stderr, "ws link-secrets: %s: %v\n", dir, err)
 	}
 	return nil

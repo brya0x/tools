@@ -12,11 +12,21 @@ with one `git worktree` per repo, all on the same branch.
 ## Build
 
 ```bash
-cd ~/code/tools/ws && go build -o bin/ws .
+cd ~/code/tools/ws && go build -o bin/ws ./cmd/ws
 go test ./...
 ```
 
 Add `bin/ws` to your PATH or call it by path. Run commands from inside the workspace (or any subfolder: it walks up to `repos.txt`).
+
+## Layout
+
+```
+cmd/ws/main.go          entry point: calls cli.Run
+internal/cli/           what the user sees: one file per command, flags, --json, exit codes
+internal/cli/templates/ CLAUDE.md template written by `ws init`
+internal/workspace/     workspace rules: repos.txt, branch names and folders, worktrees, secrets, settings lock
+internal/git/           runs git and gh without prompts
+```
 
 ## Commands
 
@@ -101,7 +111,7 @@ Running both is harmless (an existing link is never overwritten), but keep only 
 
 ## Pending
 
-- `publish`: decide the registry (private npm, GitHub Packages or another) and replace the body of `cmdPublish` in `cmd_publish.go`.
+- `publish`: decide the registry (private npm, GitHub Packages or another) and replace the body of `cmdPublish` in `internal/cli/publish.go`.
 - `ws branch` does not `git fetch` first; it uses what the clone already has.
 - Unverified: whether a repo's own `settings.local.json` (not committed) applies to app-created worktrees.
 - Known limit: when `push`, `pr` or `install` fails midway, the repos already done appear only in the error message. Re-running is safe.

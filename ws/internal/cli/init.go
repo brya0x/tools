@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	_ "embed"
@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"ws/internal/git"
+	"ws/internal/workspace"
 )
 
 //go:embed templates/CLAUDE.md
@@ -47,7 +49,7 @@ func cmdInit(args []string) error {
 			if _, err := os.Stat(dir); err == nil {
 				return failf("%s exists but is not a git repo; move or delete it", r.Name)
 			}
-			if _, err := git(w.Root, "clone", "-q", "--", r.URL, dir); err != nil {
+			if _, err := git.Run(w.Root, "clone", "-q", "--", r.URL, dir); err != nil {
 				return failf("clone %s: %v", r.Name, err)
 			}
 			st.Cloned = true
@@ -60,23 +62,23 @@ func cmdInit(args []string) error {
 		if data, err := os.ReadFile(local); err == nil && !strings.Contains(string(data), "/.secrets\"") {
 			st.Note = "has its own settings.local.json; left untouched, add the secrets lock by hand"
 		} else {
-			if err := writeSettings(local, w.Root, nil); err != nil {
+			if err := workspace.WriteSettings(local, w.Root, nil); err != nil {
 				return err
 			}
-			if err := appendLine(filepath.Join(dir, ".git", "info", "exclude"), "/.claude/settings.local.json"); err != nil {
+			if err := workspace.AppendLine(filepath.Join(dir, ".git", "info", "exclude"), "/.claude/settings.local.json"); err != nil {
 				return err
 			}
 		}
-		if err := linkSecrets(dir); err != nil {
+		if err := workspace.LinkSecrets(dir); err != nil {
 			return failf("secrets of %s: %v", r.Name, err)
 		}
-		if err := appendLine(filepath.Join(w.Root, ".gitignore"), "/"+r.Name+"/"); err != nil {
+		if err := workspace.AppendLine(filepath.Join(w.Root, ".gitignore"), "/"+r.Name+"/"); err != nil {
 			return err
 		}
 		steps = append(steps, st)
 	}
 	for _, l := range []string{"/.secrets/", "/branches/"} {
-		if err := appendLine(filepath.Join(w.Root, ".gitignore"), l); err != nil {
+		if err := workspace.AppendLine(filepath.Join(w.Root, ".gitignore"), l); err != nil {
 			return err
 		}
 	}

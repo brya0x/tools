@@ -1,14 +1,14 @@
-package main
+package cli
 
 import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"ws/internal/git"
+	"ws/internal/workspace"
 )
 
 type prInfo struct {
@@ -28,22 +28,22 @@ type repoStatus struct {
 }
 
 // repoStatusOf never fails the whole command: a problem is recorded in the repo's Problem field.
-func repoStatusOf(r repo, wt string) repoStatus {
+func repoStatusOf(r workspace.Repo, wt string) repoStatus {
 	st := repoStatus{Repo: r.Name, Dirty: []string{}, PRs: []prInfo{}}
-	b, err := git(wt, "rev-parse", "--abbrev-ref", "HEAD")
+	b, err := git.Run(wt, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
 		st.Problem = err.Error()
 		return st
 	}
 	st.Branch = strings.TrimSpace(b)
-	if out, err := git(wt, "status", "--porcelain"); err == nil {
-		st.Dirty = append(st.Dirty, lines(out)...)
+	if out, err := git.Run(wt, "status", "--porcelain"); err == nil {
+		st.Dirty = append(st.Dirty, git.Lines(out)...)
 	}
-	if out, err := git(wt, "rev-list", "--count", "@{u}..HEAD"); err == nil {
+	if out, err := git.Run(wt, "rev-list", "--count", "@{u}..HEAD"); err == nil {
 		n, _ := strconv.Atoi(strings.TrimSpace(out))
 		st.Ahead = &n
 	}
-	out, err := capture(wt, "gh", "pr", "list", "--head", st.Branch, "--state", "all", "--json", "number,url,state,title")
+	out, err := git.Exec(wt, "gh", "pr", "list", "--head", st.Branch, "--state", "all", "--json", "number,url,state,title")
 	if err != nil {
 		st.Problem = "gh: " + err.Error()
 	} else if err := json.Unmarshal([]byte(out), &st.PRs); err != nil {
@@ -66,15 +66,15 @@ func cmdStatus(args []string) error {
 		return usagef("usage: ws status [branch]")
 	}
 	branch := pos[0]
-	if err := validBranch(branch); err != nil {
+	if err := workspace.ValidBranch(branch); err != nil {
 		return usagef("branch %q: %v", branch, err)
 	}
 	w, err := openHere()
 	if err != nil {
 		return err
 	}
-	bdir := branchDir(w, branch)
-	repos, extra, err := w.branchRepos(bdir)
+	bdir := w.BranchDir(branch)
+	repos, extra, err := w.BranchRepos(bdir)
 	if err != nil {
 		return failf("no branch %s (folder %s): %v", branch, bdir, err)
 	}
@@ -115,73 +115,14 @@ func cmdStatus(args []string) error {
 	})
 }
 
-type appWorktree struct {
-	Repo   string `json:"repo"`
-	Path   string `json:"path"`
-	Branch string `json:"branch"`
-}
-
-// appWorktrees lists the worktrees the app leaves in <repo>/.claude/worktrees/ (not the ones in branches/).
-func appWorktrees(w *workspace) []appWorktree {
-	out := []appWorktree{}
-	for _, r := range w.Repos {
-		repoDir := filepath.Join(w.Root, r.Name)
-		list, err := git(repoDir, "worktree", "list", "--porcelain")
-		if err != nil {
-			continue
-		}
-		real, err := filepath.EvalSymlinks(repoDir) // git reports real paths (e.g. /private/var on macOS)
-		if err != nil {
-			continue
-		}
-		prefix := filepath.Join(real, ".claude", "worktrees") + string(filepath.Separator)
-		var cur appWorktree
-		flush := func() {
-			if strings.HasPrefix(cur.Path, prefix) {
-				out = append(out, appWorktree{r.Name, cur.Path, cur.Branch})
-			}
-			cur = appWorktree{}
-		}
-		for _, l := range lines(list) {
-			switch {
-			case strings.HasPrefix(l, "worktree "):
-				flush()
-				cur.Path = strings.TrimPrefix(l, "worktree ")
-			case strings.HasPrefix(l, "branch "):
-				cur.Branch = strings.TrimPrefix(strings.TrimPrefix(l, "branch "), "refs/heads/")
-			}
-		}
-		flush()
-	}
-	return out
-}
-
-// branchFolders returns the branch folders under branches/ (those containing .claude/settings.json).
-func branchFolders(w *workspace) []string {
-	base := filepath.Join(w.Root, "branches")
-	var out []string
-	_ = filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || p == base || !d.IsDir() {
-			return nil
-		}
-		if _, err := os.Stat(filepath.Join(p, ".claude", "settings.json")); err == nil {
-			rel, _ := filepath.Rel(base, p)
-			out = append(out, rel)
-			return fs.SkipDir
-		}
-		return nil
-	})
-	return out
-}
-
 // statusAll lists the branches under branches/ and the worktrees left by the app, for cleanup.
 func statusAll(o cmdOpts) error {
 	w, err := openHere()
 	if err != nil {
 		return err
 	}
-	branches := branchFolders(w)
-	app := appWorktrees(w)
+	branches := w.BranchFolders()
+	app := w.AppWorktrees()
 	return emit(o, map[string]any{"branches": branches, "app_worktrees": app}, func(out io.Writer) {
 		fmt.Fprintf(out, "branches in branches/: %d\n", len(branches))
 		for _, b := range branches {

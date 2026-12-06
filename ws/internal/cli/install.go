@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"fmt"
@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"ws/internal/workspace"
 )
 
 // installSteps decides what to install by looking at the repo's files. It runs nothing.
@@ -62,15 +63,15 @@ func cmdInstall(args []string) error {
 		return usagef("usage: ws install <branch> [--dry-run]")
 	}
 	branch := pos[0]
-	if err := validBranch(branch); err != nil {
+	if err := workspace.ValidBranch(branch); err != nil {
 		return usagef("branch %q: %v", branch, err)
 	}
 	w, err := openHere()
 	if err != nil {
 		return err
 	}
-	bdir := branchDir(w, branch)
-	repos, _, err := w.branchRepos(bdir)
+	bdir := w.BranchDir(branch)
+	repos, _, err := w.BranchRepos(bdir)
 	if err != nil {
 		return failf("no branch %s (folder %s): %v", branch, bdir, err)
 	}

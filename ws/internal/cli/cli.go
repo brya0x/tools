@@ -1,7 +1,5 @@
-// ws: multi-repo workspace tool. A workspace is a folder with repos.txt, cloned repos and
-// branch folders (branches/<branch>/) holding one git worktree per repo. Replaces ws.sh.
-// Standard library only.
-package main
+// Package cli is the ws command line: subcommands, flags, --json output and exit codes.
+package cli
 
 import (
 	"encoding/json"
@@ -11,6 +9,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"ws/internal/workspace"
 )
 
 // Exit codes: 0 ok, 1 failure, 2 usage, 3 not implemented.
@@ -63,11 +62,11 @@ var commands = map[string]command{
 	"link-secrets": {"link secrets into a worktree (SessionStart hook: reads cwd from stdin; always exit 0)", cmdLinkSecrets},
 }
 
-func main() {
-	args := os.Args[1:]
+// Run executes the CLI with args (without the program name) and returns the process exit code.
+func Run(args []string) int {
 	err := dispatch(args)
 	if err == nil {
-		return
+		return 0
 	}
 	var ce *cliErr
 	if !errors.As(err, &ce) {
@@ -80,7 +79,7 @@ func main() {
 	} else {
 		fmt.Fprintln(os.Stderr, "ws: "+ce.msg)
 	}
-	os.Exit(ce.exit)
+	return ce.exit
 }
 
 func dispatch(args []string) error {
@@ -170,10 +169,10 @@ func emit(o cmdOpts, v any, text func(w io.Writer)) error {
 }
 
 // openHere opens the workspace that contains the current directory.
-func openHere() (*workspace, error) {
+func openHere() (*workspace.Workspace, error) {
 	wd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	return openWorkspace(wd)
+	return workspace.Open(wd)
 }

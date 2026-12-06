@@ -1,4 +1,4 @@
-package main
+package git
 
 import (
 	"bytes"
@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// capture runs name in dir ("" = current directory) and returns stdout. Never prompts.
-func capture(dir, name string, args ...string) (string, error) {
+// Exec runs name in dir ("" = current directory) and returns stdout. Never prompts.
+func Exec(dir, name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
@@ -25,10 +25,11 @@ func capture(dir, name string, args ...string) (string, error) {
 	return out.String(), nil
 }
 
-func git(dir string, args ...string) (string, error) { return capture(dir, "git", args...) }
+// Run runs git in dir.
+func Run(dir string, args ...string) (string, error) { return Exec(dir, "git", args...) }
 
-// lines splits command output into lines (nil when empty).
-func lines(s string) []string {
+// Lines splits command output into lines (nil when empty).
+func Lines(s string) []string {
 	s = strings.TrimRight(s, "\n")
 	if s == "" {
 		return nil

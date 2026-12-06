@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -6,6 +6,8 @@ import (
 	"io"
 	"path/filepath"
 	"strings"
+	"ws/internal/git"
+	"ws/internal/workspace"
 )
 
 type prStep struct {
@@ -39,7 +41,7 @@ func buildPRBody(self string, order []string, urls map[string]string) string {
 
 // findOrCreatePR reuses the open PR for the branch in wt, or creates one.
 func findOrCreatePR(wt, branch, title, body string) (string, bool, error) {
-	out, err := capture(wt, "gh", "pr", "list", "--head", branch, "--state", "open", "--json", "url")
+	out, err := git.Exec(wt, "gh", "pr", "list", "--head", branch, "--state", "open", "--json", "url")
 	if err != nil {
 		return "", false, err
 	}
@@ -52,7 +54,7 @@ func findOrCreatePR(wt, branch, title, body string) (string, bool, error) {
 	if len(prs) > 0 {
 		return prs[0].URL, false, nil
 	}
-	out, err = capture(wt, "gh", "pr", "create", "--head", branch, "--title", title, "--body", body)
+	out, err = git.Exec(wt, "gh", "pr", "create", "--head", branch, "--title", title, "--body", body)
 	if err != nil {
 		return "", false, err
 	}
@@ -70,15 +72,15 @@ func cmdPR(args []string) error {
 		return usagef("usage: ws pr <branch> [--dry-run]")
 	}
 	branch := pos[0]
-	if err := validBranch(branch); err != nil {
+	if err := workspace.ValidBranch(branch); err != nil {
 		return usagef("branch %q: %v", branch, err)
 	}
 	w, err := openHere()
 	if err != nil {
 		return err
 	}
-	bdir := branchDir(w, branch)
-	repos, _, err := w.branchRepos(bdir)
+	bdir := w.BranchDir(branch)
+	repos, _, err := w.BranchRepos(bdir)
 	if err != nil {
 		return failf("no branch %s (folder %s): %v", branch, bdir, err)
 	}
@@ -94,7 +96,7 @@ func cmdPR(args []string) error {
 	steps := []prStep{}
 	for _, r := range repos {
 		wt := filepath.Join(bdir, r.Name)
-		subject, err := git(wt, "log", "-1", "--format=%s")
+		subject, err := git.Run(wt, "log", "-1", "--format=%s")
 		if err != nil {
 			return failf("%s: %v", r.Name, err)
 		}
@@ -123,7 +125,7 @@ func cmdPR(args []string) error {
 		}
 		wt := filepath.Join(bdir, steps[i].Repo)
 		body := buildPRBody(steps[i].Repo, order, urls)
-		if _, err := capture(wt, "gh", "pr", "edit", steps[i].URL, "--body", body); err != nil {
+		if _, err := git.Exec(wt, "gh", "pr", "edit", steps[i].URL, "--body", body); err != nil {
 			return failf("editing the body of the PR for %s: %v", steps[i].Repo, err)
 		}
 	}

@@ -1,4 +1,4 @@
-package main
+package workspace
 
 import (
 	"errors"
@@ -6,14 +6,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"ws/internal/git"
 )
 
-// linkSecrets links the files of <root>/.secrets/<repo>/ into the checkout or worktree wt, at the
+// LinkSecrets links the files of <root>/.secrets/<repo>/ into the checkout or worktree wt, at the
 // same relative path, and adds them to .git/info/exclude so git ignores them. It never reads their
 // contents. The workspace is derived from the common git dir <root>/<repo>/.git, which also works
 // for worktrees created by the app.
-func linkSecrets(wt string) error {
-	common, err := git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")
+func LinkSecrets(wt string) error {
+	common, err := git.Run(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return err
 	}
@@ -46,15 +47,15 @@ func linkSecrets(wt string) error {
 		if err := os.Symlink(p, dst); err != nil {
 			return err
 		}
-		if _, err := git(wt, "check-ignore", "-q", rel); err != nil { // not ignored: hide it from git
-			return appendLine(exclude, "/"+filepath.ToSlash(rel))
+		if _, err := git.Run(wt, "check-ignore", "-q", rel); err != nil { // not ignored: hide it from git
+			return AppendLine(exclude, "/"+filepath.ToSlash(rel))
 		}
 		return nil
 	})
 }
 
-// appendLine appends line to file unless it is already an exact line; creates the file if missing.
-func appendLine(file, line string) error {
+// AppendLine appends line to file unless it is already an exact line; creates the file if missing.
+func AppendLine(file, line string) error {
 	data, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

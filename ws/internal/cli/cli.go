@@ -1,4 +1,5 @@
 // Package cli is the ws command line: subcommands, flags, --json output and exit codes.
+// Every user-facing text comes from package msg by key.
 package cli
 
 import (
@@ -9,6 +10,8 @@ import (
 	"io"
 	"os"
 	"sort"
+
+	"ws/internal/msg"
 	"ws/internal/workspace"
 )
 
@@ -28,12 +31,19 @@ type cliErr struct {
 
 func (e *cliErr) Error() string { return e.msg }
 
-func failf(format string, a ...any) error {
-	return &cliErr{exitFail, "error", fmt.Sprintf(format, a...)}
+// failf builds a failure (exit 1) from a message key.
+func failf(key string, a ...any) error {
+	return &cliErr{exitFail, "error", msg.T(key, a...)}
 }
 
-func usagef(format string, a ...any) error {
-	return &cliErr{exitUsage, "usage", fmt.Sprintf(format, a...)}
+// usagef builds a usage error (exit 2) from a message key.
+func usagef(key string, a ...any) error {
+	return &cliErr{exitUsage, "usage", msg.T(key, a...)}
+}
+
+// badUsage reports wrong positional arguments, showing the command's usage line.
+func badUsage(usageKey string) error {
+	return usagef("err.usage", msg.T(usageKey))
 }
 
 // errHelp means --help was already printed; it is not a failure.
@@ -46,20 +56,20 @@ type cmdOpts struct {
 }
 
 type command struct {
-	summary string
-	run     func(args []string) error
+	summaryKey string
+	run        func(args []string) error
 }
 
 var commands = map[string]command{
-	"init":         {"clone the repos in repos.txt and set up .secrets/, branches/, .gitignore and CLAUDE.md", cmdInit},
-	"branch":       {"create branches/<branch>/ with one worktree per repo (new, local or origin branch)", cmdBranch},
-	"rm":           {"remove a branch's worktrees and its folder (never forces)", cmdRm},
-	"status":       {"branch, uncommitted changes, unpushed commits and PRs per repo; without a branch, lists branch folders and app worktrees", cmdStatus},
-	"push":         {"push the branch to origin in each repo (git push -u)", cmdPush},
-	"pr":           {"open one PR per repo, linked to each other, with the merge order", cmdPR},
-	"install":      {"install dependencies of each repo in the branch (go, npm, pnpm, yarn, composer)", cmdInstall},
-	"publish":      {"publish a library (STUB: publishing mechanism not decided yet)", cmdPublish},
-	"link-secrets": {"link secrets into a worktree (SessionStart hook: reads cwd from stdin; always exit 0)", cmdLinkSecrets},
+	"init":         {"cmd.init", cmdInit},
+	"branch":       {"cmd.branch", cmdBranch},
+	"rm":           {"cmd.rm", cmdRm},
+	"status":       {"cmd.status", cmdStatus},
+	"push":         {"cmd.push", cmdPush},
+	"pr":           {"cmd.pr", cmdPR},
+	"install":      {"cmd.install", cmdInstall},
+	"publish":      {"cmd.publish", cmdPublish},
+	"link-secrets": {"cmd.link-secrets", cmdLinkSecrets},
 }
 
 // Run executes the CLI with args (without the program name) and returns the process exit code.
@@ -89,7 +99,7 @@ func dispatch(args []string) error {
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
-		return usagef("unknown command %q (see: ws --help)", args[0])
+		return usagef("err.unknown_command", args[0])
 	}
 	if err := cmd.run(args[1:]); err != nil && !errors.Is(err, errHelp) {
 		return err
@@ -98,17 +108,16 @@ func dispatch(args []string) error {
 }
 
 func printTop(w io.Writer) {
-	fmt.Fprint(w, "usage: ws <command> [arguments] [--json]\n\ncommands:\n")
+	fmt.Fprint(w, msg.T("help.top"))
 	names := make([]string, 0, len(commands))
 	for n := range commands {
 		names = append(names, n)
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		fmt.Fprintf(w, "  %-13s %s\n", n, commands[n].summary)
+		fmt.Fprintf(w, "  %-13s %s\n", n, msg.T(commands[n].summaryKey))
 	}
-	fmt.Fprint(w, "\nRun 'ws <command> --help' for its flags. --json gives machine-readable output (errors too).\n")
-	fmt.Fprint(w, "Exit codes: 0 ok, 1 failure, 2 usage, 3 not implemented.\n")
+	fmt.Fprint(w, msg.T("help.top_footer"))
 }
 
 // wantsJSON reports whether --json (or -json) appears anywhere in args.
@@ -122,22 +131,23 @@ func wantsJSON(args []string) bool {
 }
 
 // parseCmd reads a subcommand's flags. Flags are accepted before or after positional arguments.
-func parseCmd(name, usage string, args []string, dryRun bool) ([]string, cmdOpts, error) {
+// usageKey is the message key of the command's usage line.
+func parseCmd(name, usageKey string, args []string, dryRun bool) ([]string, cmdOpts, error) {
 	var o cmdOpts
 	fset := flag.NewFlagSet(name, flag.ContinueOnError)
 	fset.SetOutput(io.Discard)
-	fset.BoolVar(&o.json, "json", false, "JSON output (for agents)")
+	fset.BoolVar(&o.json, "json", false, "") // help text lives in msg (help.flag_*)
 	if dryRun {
-		fset.BoolVar(&o.dry, "dry-run", false, "show what would happen, without doing it")
+		fset.BoolVar(&o.dry, "dry-run", false, "")
 	}
 	var pos []string
 	for {
 		if err := fset.Parse(args); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				printHelp(os.Stdout, usage, dryRun)
+				printHelp(os.Stdout, usageKey, dryRun)
 				return nil, o, errHelp
 			}
-			return nil, o, usagef("%v (see: ws %s --help)", err, name)
+			return nil, o, usagef("err.bad_flag", err, name)
 		}
 		rest := fset.Args()
 		if len(rest) == 0 {
@@ -148,13 +158,14 @@ func parseCmd(name, usage string, args []string, dryRun bool) ([]string, cmdOpts
 	}
 }
 
-func printHelp(w io.Writer, usage string, dryRun bool) {
-	fmt.Fprintf(w, "usage: ws %s\n\nflags:\n", usage)
-	fmt.Fprintf(w, "  --json      JSON output (for agents)\n")
+func printHelp(w io.Writer, usageKey string, dryRun bool) {
+	fmt.Fprint(w, msg.T("help.usage", msg.T(usageKey)))
+	fmt.Fprint(w, msg.T("help.flags"))
+	fmt.Fprint(w, msg.T("help.flag_json"))
 	if dryRun {
-		fmt.Fprintf(w, "  --dry-run   show what would happen, without doing it\n")
+		fmt.Fprint(w, msg.T("help.flag_dry_run"))
 	}
-	fmt.Fprintf(w, "  --help      show this help\n")
+	fmt.Fprint(w, msg.T("help.flag_help"))
 }
 
 // emit writes the result: JSON when requested, otherwise the human text from text.
@@ -168,6 +179,11 @@ func emit(o cmdOpts, v any, text func(w io.Writer)) error {
 	return nil
 }
 
+// line prints one message line (key + args) followed by a newline.
+func line(w io.Writer, key string, a ...any) {
+	fmt.Fprintln(w, msg.T(key, a...))
+}
+
 // openHere opens the workspace that contains the current directory.
 func openHere() (*workspace.Workspace, error) {
 	wd, err := os.Getwd()
@@ -175,4 +191,15 @@ func openHere() (*workspace.Workspace, error) {
 		return nil, err
 	}
 	return workspace.Open(wd)
+}
+
+// branchArg validates the single <branch> argument shared by several commands.
+func branchArg(pos []string, usageKey string) (string, error) {
+	if len(pos) != 1 {
+		return "", badUsage(usageKey)
+	}
+	if err := workspace.ValidBranch(pos[0]); err != nil {
+		return "", usagef("err.bad_branch", pos[0], err)
+	}
+	return pos[0], nil
 }

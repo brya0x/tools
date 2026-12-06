@@ -1,13 +1,11 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"ws/internal/workspace"
 )
 
 // installSteps decides what to install by looking at the repo's files. It runs nothing.
@@ -55,16 +53,13 @@ type installStep struct {
 // cmdInstall installs dependencies in each worktree of the branch. Note: npm and composer run
 // the repo's scripts; that is what this command is asked to do.
 func cmdInstall(args []string) error {
-	pos, o, err := parseCmd("install", "install <branch>", args, true)
+	pos, o, err := parseCmd("install", "usage.install", args, true)
 	if err != nil {
 		return err
 	}
-	if len(pos) != 1 {
-		return usagef("usage: ws install <branch> [--dry-run]")
-	}
-	branch := pos[0]
-	if err := workspace.ValidBranch(branch); err != nil {
-		return usagef("branch %q: %v", branch, err)
+	branch, err := branchArg(pos, "usage.install")
+	if err != nil {
+		return err
 	}
 	w, err := openHere()
 	if err != nil {
@@ -73,7 +68,7 @@ func cmdInstall(args []string) error {
 	bdir := w.BranchDir(branch)
 	repos, _, err := w.BranchRepos(bdir)
 	if err != nil {
-		return failf("no branch %s (folder %s): %v", branch, bdir, err)
+		return failf("err.no_branch", branch, bdir, err)
 	}
 	steps := []installStep{}
 	for _, r := range repos {
@@ -90,18 +85,21 @@ func cmdInstall(args []string) error {
 				continue
 			}
 			if err := runTool(wt, argv...); err != nil {
-				return failf("%s: `%s` failed: %v", r.Name, cmdline, err)
+				return failf("err.install", r.Name, cmdline, err)
 			}
 			steps = append(steps, installStep{Repo: r.Name, Command: cmdline, Result: "ok"})
 		}
 	}
 	return emit(o, map[string]any{"branch": branch, "steps": steps}, func(out io.Writer) {
 		for _, s := range steps {
-			if s.Command == "" {
-				fmt.Fprintf(out, "%s: no install step detected\n", s.Repo)
-				continue
+			switch s.Result {
+			case "none":
+				line(out, "out.install_none", s.Repo)
+			case "dry_run":
+				line(out, "out.install_dry_run", s.Repo, s.Command)
+			default:
+				line(out, "out.install_done", s.Repo, s.Command)
 			}
-			fmt.Fprintf(out, "%s: `%s` %s\n", s.Repo, s.Command, map[string]string{"ok": "done", "dry_run": "dry run"}[s.Result])
 		}
 	})
 }

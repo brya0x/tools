@@ -2,12 +2,12 @@ package workspace
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"ws/internal/msg"
 )
 
 // Repo is one line of repos.txt.
@@ -35,23 +35,23 @@ func ParseRepos(src string) ([]Repo, error) {
 		}
 		f := strings.Fields(t)
 		if len(f) != 2 {
-			return nil, fmt.Errorf("repos.txt line %d: expected \"<name> <git-url>\"", i+1)
+			return nil, msg.Err("err.repos_fields", i+1)
 		}
 		name, url := f[0], f[1]
 		if !repoNameRe.MatchString(name) || reservedRepoNames[name] {
-			return nil, fmt.Errorf("repos.txt line %d: invalid repo name %q", i+1, name)
+			return nil, msg.Err("err.repos_name", i+1, name)
 		}
 		if strings.HasPrefix(url, "-") {
-			return nil, fmt.Errorf("repos.txt line %d: invalid url %q", i+1, url)
+			return nil, msg.Err("err.repos_url", i+1, url)
 		}
 		if seen[name] {
-			return nil, fmt.Errorf("repos.txt line %d: duplicate repo %q", i+1, name)
+			return nil, msg.Err("err.repos_duplicate", i+1, name)
 		}
 		seen[name] = true
 		out = append(out, Repo{name, url})
 	}
 	if len(out) == 0 {
-		return nil, errors.New("repos.txt has no repos")
+		return nil, msg.Err("err.repos_empty")
 	}
 	return out, nil
 }
@@ -72,7 +72,7 @@ func Open(dir string) (*Workspace, error) {
 		}
 		parent := filepath.Dir(d)
 		if parent == d {
-			return nil, fmt.Errorf("no repos.txt in %s or any parent directory", dir)
+			return nil, msg.Err("err.no_workspace", dir)
 		}
 		d = parent
 	}

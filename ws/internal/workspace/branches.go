@@ -1,13 +1,13 @@
 package workspace
 
 import (
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"ws/internal/git"
+	"ws/internal/msg"
 )
 
 var branchSegRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
@@ -18,17 +18,17 @@ var branchSegRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
 func ValidBranch(name string) error {
 	switch {
 	case name == "":
-		return errors.New("missing branch name")
+		return msg.Err("err.branch_empty")
 	case name == "HEAD":
-		return errors.New("HEAD is not a valid branch name")
+		return msg.Err("err.branch_head")
 	case strings.Contains(name, "..") || strings.Contains(name, "//"):
-		return errors.New("must not contain \"..\" or \"//\"")
+		return msg.Err("err.branch_dots")
 	case strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") || strings.HasSuffix(name, "."):
-		return errors.New("must not start or end with \"/\" or \".\"")
+		return msg.Err("err.branch_edges")
 	}
 	for _, seg := range strings.Split(name, "/") {
 		if !branchSegRe.MatchString(seg) || strings.HasSuffix(seg, ".lock") {
-			return errors.New("only letters, digits, \"_\", \".\" and \"-\" are allowed (and \"/\" between segments)")
+			return msg.Err("err.branch_chars")
 		}
 	}
 	return nil

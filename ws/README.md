@@ -26,7 +26,24 @@ internal/cli/           what the user sees: one file per command, flags, --json,
 internal/cli/templates/ CLAUDE.md template written by `ws init`
 internal/workspace/     workspace rules: repos.txt, branch names and folders, worktrees, secrets, settings lock
 internal/git/           runs git and gh without prompts
+internal/msg/en.json    every user-facing text, by key
 ```
+
+## Texts
+
+Code never contains user-facing text: it uses keys, and the texts live in `internal/msg/en.json`
+(embedded in the binary). Keys are grouped by prefix: `cmd.` (command summaries), `usage.`, `help.`,
+`err.` (errors), `out.` (human output) and `pr.` (PR body). Values use `fmt` verbs (`%s`, `%d`, `%q`, `%v`).
+
+```go
+return failf("err.no_repo", name)      // error from a key
+line(out, "out.rm_done", branch)       // one output line from a key
+msg.T("pr.body_pending")               // any text
+```
+
+To change a text, edit `en.json`. To add one, add the key to `en.json` and use it in code.
+`go test ./internal/msg` fails if code uses a key that is not in `en.json`, or if `en.json` has a key no code uses.
+JSON output field names and enum values (`dry_run`, `created`…) are an API, not text: they stay in code.
 
 ## Commands
 

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -52,12 +54,15 @@ func repoStatusOf(r repo, wt string) repoStatus {
 
 // cmdStatus: por repo, rama, cambios, commits sin subir y PR existente.
 func cmdStatus(args []string) error {
-	pos, o, err := parseCmd("status", "status <rama>", args, false)
+	pos, o, err := parseCmd("status", "status [rama]", args, false)
 	if err != nil {
 		return err
 	}
+	if len(pos) == 0 {
+		return statusAll(o)
+	}
 	if len(pos) != 1 {
-		return usagef("uso: ws status <rama>")
+		return usagef("uso: ws status [rama]")
 	}
 	branch := pos[0]
 	if err := validBranch(branch); err != nil {
@@ -105,6 +110,88 @@ func cmdStatus(args []string) error {
 		}
 		if len(extra) > 0 {
 			fmt.Fprintf(out, "\nno son worktrees: %s\n", strings.Join(extra, ", "))
+		}
+	})
+}
+
+type appWorktree struct {
+	Repo   string `json:"repo"`
+	Path   string `json:"path"`
+	Branch string `json:"branch"`
+}
+
+// appWorktrees lista los worktrees que la app deja en <repo>/.claude/worktrees/ (no los de branches/).
+func appWorktrees(w *workspace) []appWorktree {
+	out := []appWorktree{}
+	for _, r := range w.Repos {
+		repoDir := filepath.Join(w.Root, r.Name)
+		list, err := git(repoDir, "worktree", "list", "--porcelain")
+		if err != nil {
+			continue
+		}
+		real, err := filepath.EvalSymlinks(repoDir) // git informa rutas reales (p. ej. /private/var en macOS)
+		if err != nil {
+			continue
+		}
+		prefix := filepath.Join(real, ".claude", "worktrees") + string(filepath.Separator)
+		var cur appWorktree
+		flush := func() {
+			if strings.HasPrefix(cur.Path, prefix) {
+				out = append(out, appWorktree{r.Name, cur.Path, cur.Branch})
+			}
+			cur = appWorktree{}
+		}
+		for _, l := range lines(list) {
+			switch {
+			case strings.HasPrefix(l, "worktree "):
+				flush()
+				cur.Path = strings.TrimPrefix(l, "worktree ")
+			case strings.HasPrefix(l, "branch "):
+				cur.Branch = strings.TrimPrefix(strings.TrimPrefix(l, "branch "), "refs/heads/")
+			}
+		}
+		flush()
+	}
+	return out
+}
+
+// branchFolders devuelve las carpetas de rama de branches/ (las que tienen .claude/settings.json).
+func branchFolders(w *workspace) []string {
+	base := filepath.Join(w.Root, "branches")
+	var out []string
+	_ = filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || p == base || !d.IsDir() {
+			return nil
+		}
+		if _, err := os.Stat(filepath.Join(p, ".claude", "settings.json")); err == nil {
+			rel, _ := filepath.Rel(base, p)
+			out = append(out, rel)
+			return fs.SkipDir
+		}
+		return nil
+	})
+	return out
+}
+
+// statusAll muestra las ramas de branches/ y los worktrees que dejó la app, para limpiar.
+func statusAll(o cmdOpts) error {
+	w, err := openHere()
+	if err != nil {
+		return err
+	}
+	branches := branchFolders(w)
+	app := appWorktrees(w)
+	return emit(o, map[string]any{"branches": branches, "app_worktrees": app}, func(out io.Writer) {
+		fmt.Fprintf(out, "ramas en branches/: %d\n", len(branches))
+		for _, b := range branches {
+			fmt.Fprintf(out, "  %s\n", b)
+		}
+		fmt.Fprintf(out, "worktrees de la app (.claude/worktrees/): %d\n", len(app))
+		for _, a := range app {
+			fmt.Fprintf(out, "  %s  [%s]  %s\n", a.Repo, a.Branch, a.Path)
+		}
+		if len(app) > 0 {
+			fmt.Fprintln(out, "Limpieza: git -C <repo> worktree remove <ruta> (no fuerza nada); las ramas se borran a mano.")
 		}
 	})
 }

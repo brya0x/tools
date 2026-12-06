@@ -10,14 +10,16 @@ import (
 
 // linkSecrets enlaza los archivos de <root>/.secrets/<repo>/ en el checkout o worktree wt, con la
 // misma ruta relativa, y los añade a .git/info/exclude para que git no los vea. No lee su contenido.
-func linkSecrets(root, wt string) error {
+// El workspace se deduce del .git común: <root>/<repo>/.git (vale también para worktrees de la app).
+func linkSecrets(wt string) error {
 	common, err := git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return err
 	}
 	common = strings.TrimSpace(common)
-	name := filepath.Base(filepath.Dir(common)) // el .git común es <root>/<repo>/.git
-	src := filepath.Join(root, ".secrets", name)
+	repoDir := filepath.Dir(common)
+	name := filepath.Base(repoDir)
+	src := filepath.Join(filepath.Dir(repoDir), ".secrets", name)
 	if _, err := os.Stat(src); err != nil {
 		return nil
 	}

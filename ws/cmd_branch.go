@@ -77,7 +77,7 @@ func cmdBranch(args []string) error {
 		if err != nil {
 			return failf("%s: %v", r.Name, err)
 		}
-		if err := linkSecrets(w.Root, wt); err != nil {
+		if err := linkSecrets(wt); err != nil {
 			return failf("secrets de %s: %v", r.Name, err)
 		}
 		steps = append(steps, branchStep{r.Name, wt, state})

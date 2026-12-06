@@ -25,6 +25,8 @@ Añade `bin/ws` a tu PATH o llámalo con ruta. Todo se ejecuta desde dentro del 
 | `ws init` | Clona los repos que falten, crea `.secrets/<repo>/`, `branches/`, `.gitignore`, `CLAUDE.md` (si no existe) y el bloqueo de secrets. |
 | `ws branch <rama> <repo>...` | Crea `branches/<rama>/<repo>/` (worktree). La rama: local si existe, de `origin` si existe, o nueva desde HEAD. Repetible para añadir repos. |
 | `ws status <rama>` | Por repo: rama, cambios sin commit, commits sin subir y PR existente (`gh`). Un fallo de `gh` no para el resto. |
+| `ws status` | Sin rama: lista las carpetas de `branches/` y los worktrees que dejó la app en `<repo>/.claude/worktrees/`, para limpiar. |
+| `ws link-secrets [carpeta]` | Enlaza secrets en un worktree. Pensado como hook SessionStart: lee `cwd` del JSON de stdin. Siempre sale con 0. |
 | `ws push <rama> [--dry-run]` | `git push -u origin <rama>` en cada repo, en orden. Para en el primer error. |
 | `ws pr <rama> [--dry-run]` | Un PR por repo con `gh`. Cada cuerpo enlaza a los demás y dice el orden de merge. Reutiliza el PR abierto si ya existe. |
 | `ws install <rama> [--dry-run]` | Instala dependencias en cada worktree: `go mod download`, `npm`/`pnpm`/`yarn`, `composer`. Sin manifiesto, no hace nada. |
@@ -81,7 +83,22 @@ Reglas del workspace que el tool respeta (y que un agente debe respetar):
 - `install` ejecuta scripts del repo (npm, composer). Es lo que se pide con el comando.
 - `pr` no se interrumpe por el primer fallo: si falla un PR, avisa de cuáles ya se crearon.
 
+## Hook SessionStart (worktrees de la app)
+
+Sustituye a `~/.claude/hooks/link-secrets.sh` cuando se decida. Comando del hook (ruta absoluta al binario):
+
+```bash
+/Users/bastacio/code/tools/ws/bin/ws link-secrets
+```
+
+Mientras estén los dos, no pasa nada malo (un enlace existente no se pisa), pero conviene dejar solo uno.
+
+## Tests
+
+`go test ./...` cubre parseo de repos.txt, nombres de rama, flags, cuerpo de PR, settings.json (JSON válido con reglas `//`), y un flujo real sobre repos git temporales (init, branch con `/`, secrets enlazados, rm con y sin cambios, status de worktrees de la app).
+
 ## Pendiente
 
 - `publish`: decidir el registro (npm privado, GitHub Packages u otro) y sustituir el cuerpo de `cmdPublish` en `cmd_install.go`.
 - `ws branch` no hace `git fetch` antes; confía en lo que ya tiene el clon.
+- Sin verificar: si el `.claude/settings.local.json` del repo principal (no commiteado) se aplica a los worktrees de la app.

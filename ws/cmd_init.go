@@ -67,7 +67,7 @@ func cmdInit(args []string) error {
 				return err
 			}
 		}
-		if err := linkSecrets(w.Root, dir); err != nil {
+		if err := linkSecrets(dir); err != nil {
 			return failf("secrets de %s: %v", r.Name, err)
 		}
 		if err := appendLine(filepath.Join(w.Root, ".gitignore"), "/"+r.Name+"/"); err != nil {

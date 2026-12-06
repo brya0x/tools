@@ -51,14 +51,15 @@ type command struct {
 }
 
 var commands = map[string]command{
-	"init":    {"clona los repos de repos.txt y prepara .secrets/, branches/, .gitignore y CLAUDE.md", cmdInit},
-	"branch":  {"crea branches/<rama>/ con un worktree por repo (rama nueva, local o de origin)", cmdBranch},
-	"rm":      {"quita los worktrees de una rama y borra su carpeta (sin forzar nada)", cmdRm},
-	"status":  {"rama, cambios sin commit, commits sin subir y PR por repo", cmdStatus},
-	"push":    {"sube la rama a origin en cada repo (git push -u)", cmdPush},
-	"pr":      {"abre un PR por repo, enlazados entre sí y con orden de merge", cmdPR},
-	"install": {"instala las dependencias de cada repo de la rama (go, npm, pnpm, yarn, composer)", cmdInstall},
-	"publish": {"publica una librería (STUB: mecanismo de publicación sin decidir)", cmdPublish},
+	"init":         {"clona los repos de repos.txt y prepara .secrets/, branches/, .gitignore y CLAUDE.md", cmdInit},
+	"branch":       {"crea branches/<rama>/ con un worktree por repo (rama nueva, local o de origin)", cmdBranch},
+	"rm":           {"quita los worktrees de una rama y borra su carpeta (sin forzar nada)", cmdRm},
+	"status":       {"rama, cambios sin commit, commits sin subir y PR por repo", cmdStatus},
+	"push":         {"sube la rama a origin en cada repo (git push -u)", cmdPush},
+	"pr":           {"abre un PR por repo, enlazados entre sí y con orden de merge", cmdPR},
+	"install":      {"instala las dependencias de cada repo de la rama (go, npm, pnpm, yarn, composer)", cmdInstall},
+	"publish":      {"publica una librería (STUB: mecanismo de publicación sin decidir)", cmdPublish},
+	"link-secrets": {"enlaza secrets en un worktree (hook SessionStart: lee cwd del stdin; siempre exit 0)", cmdLinkSecrets},
 }
 
 func main() {

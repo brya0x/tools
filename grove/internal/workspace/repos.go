@@ -1,31 +1,21 @@
 package workspace
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"grove/internal/msg"
 )
 
-// Repo is one line of repos.txt.
-type Repo struct{ Name, URL string }
-
-// Workspace is a folder with repos.txt.
+// Workspace is the folder that holds grove.toml, with its loaded configuration.
 type Workspace struct {
-	Root  string
-	Repos []Repo // repos.txt order = PR merge order
+	Root string
+	Config
 }
 
-var repoNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-
-// Names that clash with the workspace layout.
-var reservedRepoNames = map[string]bool{"branches": true, ".secrets": true}
-
-// ParseRepos reads repos.txt: one "<name> <git-url>" line per repo; # starts a comment.
+// ParseRepos reads the legacy repos.txt: one "<name> <git-url>" line per repo; # starts a comment.
+// Only `grove init` uses it, to convert the file to grove.toml.
 func ParseRepos(src string) ([]Repo, error) {
 	var out []Repo
 	seen := map[string]bool{}
@@ -49,34 +39,12 @@ func ParseRepos(src string) ([]Repo, error) {
 			return nil, msg.Err("err.repos_duplicate", i+1, name)
 		}
 		seen[name] = true
-		out = append(out, Repo{name, url})
+		out = append(out, Repo{Name: name, URL: url})
 	}
 	if len(out) == 0 {
 		return nil, msg.Err("err.repos_empty")
 	}
 	return out, nil
-}
-
-// Open walks up from dir until it finds repos.txt (as ws.sh did).
-func Open(dir string) (*Workspace, error) {
-	for d := dir; ; {
-		data, err := os.ReadFile(filepath.Join(d, "repos.txt"))
-		if err == nil {
-			repos, err := ParseRepos(string(data))
-			if err != nil {
-				return nil, err
-			}
-			return &Workspace{Root: d, Repos: repos}, nil
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-		parent := filepath.Dir(d)
-		if parent == d {
-			return nil, msg.Err("err.no_workspace", dir)
-		}
-		d = parent
-	}
 }
 
 func (w *Workspace) Find(name string) (Repo, bool) {
@@ -88,8 +56,8 @@ func (w *Workspace) Find(name string) (Repo, bool) {
 	return Repo{}, false
 }
 
-// BranchRepos returns the repos with a worktree in bdir (in repos.txt order) and the entries of
-// bdir that are not worktrees of known repos (.claude is ignored).
+// BranchRepos returns the repos with a clone in bdir (in grove.toml order) and the entries of
+// bdir that are not clones of known repos (.claude and .grove are grove's own, so ignored).
 func (w *Workspace) BranchRepos(bdir string) ([]Repo, []string, error) {
 	entries, err := os.ReadDir(bdir)
 	if err != nil {
@@ -99,10 +67,9 @@ func (w *Workspace) BranchRepos(bdir string) ([]Repo, []string, error) {
 	extra := []string{}
 	for _, e := range entries {
 		n := e.Name()
-		if n == ".claude" {
+		if n == ".claude" || n == ".grove" {
 			continue
 		}
-		// a worktree has a .git file (not a folder)
 		if _, err := os.Stat(filepath.Join(bdir, n, ".git")); err == nil {
 			have[n] = true
 		} else {

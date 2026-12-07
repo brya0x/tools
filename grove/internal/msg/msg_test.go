@@ -54,7 +54,7 @@ func TestKeysMatchCode(t *testing.T) {
 }
 
 func TestT(t *testing.T) {
-	if got := T("err.no_repo", "x"); got != `no repo "x" in repos.txt` {
+	if got := T("err.no_repo", "x"); got != `no repo "x" in grove.toml` {
 		t.Errorf("T = %q", got)
 	}
 	if got := T("no.such.key"); got != "no.such.key" {

@@ -49,10 +49,12 @@ func badUsage(usageKey string) error {
 // errHelp means --help was already printed; it is not a failure.
 var errHelp = errors.New("help shown")
 
-// cmdOpts holds the flags shared by subcommands.
+// cmdOpts holds the flags of a subcommand. Each command reads only the ones it declares.
 type cmdOpts struct {
-	json bool
-	dry  bool
+	json    bool
+	dry     bool
+	noSetup bool   // branch --no-setup
+	branch  string // run/open --branch
 }
 
 type command struct {
@@ -70,6 +72,9 @@ var commands = map[string]command{
 	"install":      {"cmd.install", cmdInstall},
 	"publish":      {"cmd.publish", cmdPublish},
 	"link-secrets": {"cmd.link-secrets", cmdLinkSecrets},
+	"run":          {"cmd.run", cmdRun},
+	"open":         {"cmd.open", cmdOpen},
+	"config":       {"cmd.config", cmdConfig},
 }
 
 // Run executes the CLI with args (without the program name) and returns the process exit code.
@@ -131,8 +136,9 @@ func wantsJSON(args []string) bool {
 }
 
 // parseCmd reads a subcommand's flags. Flags are accepted before or after positional arguments.
-// usageKey is the message key of the command's usage line.
-func parseCmd(name, usageKey string, args []string, dryRun bool) ([]string, cmdOpts, error) {
+// usageKey is the message key of the command's usage line. extra names the command's own flags:
+// "no-setup" (bool) and "branch" (string); each one has a help.flag_<name> key.
+func parseCmd(name, usageKey string, args []string, dryRun bool, extra ...string) ([]string, cmdOpts, error) {
 	var o cmdOpts
 	fset := flag.NewFlagSet(name, flag.ContinueOnError)
 	fset.SetOutput(io.Discard)
@@ -140,11 +146,19 @@ func parseCmd(name, usageKey string, args []string, dryRun bool) ([]string, cmdO
 	if dryRun {
 		fset.BoolVar(&o.dry, "dry-run", false, "")
 	}
+	for _, x := range extra {
+		switch x {
+		case "no-setup":
+			fset.BoolVar(&o.noSetup, x, false, "")
+		case "branch":
+			fset.StringVar(&o.branch, x, "", "")
+		}
+	}
 	var pos []string
 	for {
 		if err := fset.Parse(args); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				printHelp(os.Stdout, usageKey, dryRun)
+				printHelp(os.Stdout, usageKey, dryRun, extra...)
 				return nil, o, errHelp
 			}
 			return nil, o, usagef("err.bad_flag", err, name)
@@ -158,12 +172,20 @@ func parseCmd(name, usageKey string, args []string, dryRun bool) ([]string, cmdO
 	}
 }
 
-func printHelp(w io.Writer, usageKey string, dryRun bool) {
+func printHelp(w io.Writer, usageKey string, dryRun bool, extra ...string) {
 	fmt.Fprint(w, msg.T("help.usage", msg.T(usageKey)))
 	fmt.Fprint(w, msg.T("help.flags"))
 	fmt.Fprint(w, msg.T("help.flag_json"))
 	if dryRun {
 		fmt.Fprint(w, msg.T("help.flag_dry_run"))
+	}
+	for _, x := range extra {
+		switch x {
+		case "no-setup":
+			fmt.Fprint(w, msg.T("help.flag_no_setup"))
+		case "branch":
+			fmt.Fprint(w, msg.T("help.flag_branch"))
+		}
 	}
 	fmt.Fprint(w, msg.T("help.flag_help"))
 }

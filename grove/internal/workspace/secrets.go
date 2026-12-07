@@ -10,19 +10,27 @@ import (
 	"grove/internal/git"
 )
 
-// LinkSecrets links the files of <root>/.secrets/<repo>/ into the checkout or worktree wt, at the
+// LinkSecrets links the files of <root>/.secrets/<repo>/ into the clone or worktree wt, at the
 // same relative path, and adds them to .git/info/exclude so git ignores them. It never reads their
-// contents. The workspace is derived from the common git dir <root>/<repo>/.git, which also works
-// for worktrees created by the app.
+// contents. The clone is the parent of the common git dir (so app worktrees inside a clone work
+// too), its folder name is the repo, and the workspace is found by walking up to grove.toml.
+// Folders outside a workspace, or clones of repos not in grove.toml, are left alone.
 func LinkSecrets(wt string) error {
 	common, err := git.Run(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return err
 	}
 	common = strings.TrimSpace(common)
-	repoDir := filepath.Dir(common)
-	name := filepath.Base(repoDir)
-	src := filepath.Join(filepath.Dir(repoDir), ".secrets", name)
+	clone := filepath.Dir(common)
+	w, err := Open(clone)
+	if err != nil {
+		return nil
+	}
+	name := filepath.Base(clone)
+	if _, ok := w.Find(name); !ok {
+		return nil
+	}
+	src := filepath.Join(w.Root, ".secrets", name)
 	if _, err := os.Stat(src); err != nil {
 		return nil
 	}

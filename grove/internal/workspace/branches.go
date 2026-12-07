@@ -46,70 +46,104 @@ func (w *Workspace) BranchDir(branch string) string {
 	return filepath.Join(w.Root, "branches", branch)
 }
 
-// AddWorktree creates the worktree for branch at wt: a local branch, an origin branch, or a new
-// branch from the repo checkout's HEAD. If wt already exists it does nothing.
-func AddWorktree(repoDir, branch, wt string) (string, error) {
-	if _, err := os.Stat(wt); err == nil {
+// CloneBranch clones url into dir as a partial clone (blobs on demand) and checks out branch:
+// tracking origin/<branch> if origin has it ("remote"), otherwise new from origin's default branch
+// ("new"). If dir already exists it does nothing ("existing"). A failed fresh clone is removed, so
+// a retry does not skip it. The clone runs in root, so relative URLs in grove.toml are relative to it.
+func CloneBranch(root, url, branch, dir string) (state string, err error) {
+	if _, err := os.Stat(dir); err == nil {
 		return "existing", nil
 	}
-	if err := os.MkdirAll(filepath.Dir(wt), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return "", err
 	}
+	if _, err := git.Run(root, "clone", "-q", "--filter=blob:none", "--", url, dir); err != nil {
+		return "", err
+	}
+	defer func() {
+		if err != nil {
+			os.RemoveAll(dir) // only what this call just cloned
+		}
+	}()
 	exists := func(ref string) bool {
-		_, err := git.Run(repoDir, "show-ref", "--verify", "--quiet", ref)
+		_, err := git.Run(dir, "show-ref", "--verify", "--quiet", ref)
 		return err == nil
 	}
 	switch {
-	case exists("refs/heads/" + branch):
-		_, err := git.Run(repoDir, "worktree", "add", wt, branch)
-		return "local", err
+	case exists("refs/heads/" + branch): // the default branch: the clone already tracks it
+		return "remote", nil
 	case exists("refs/remotes/origin/" + branch):
-		_, err := git.Run(repoDir, "worktree", "add", "--track", "-b", branch, wt, "origin/"+branch)
+		_, err = git.Run(dir, "switch", "-q", "--track", "-c", branch, "origin/"+branch)
 		return "remote", err
-	default:
-		_, err := git.Run(repoDir, "worktree", "add", "-b", branch, wt)
+	default: // no upstream until `grove push`, so status says "not pushed yet"
+		_, err = git.Run(dir, "switch", "-q", "--no-track", "-c", branch, "origin/HEAD")
 		return "new", err
 	}
 }
 
-// AppWorktree is a worktree the app created under <repo>/.claude/worktrees/.
+// Worktree is one entry of `git worktree list`: the clone itself or a linked worktree.
+type Worktree struct {
+	Path   string
+	Head   string // commit id; empty when unborn
+	Branch string // empty when detached
+}
+
+// Worktrees lists the worktrees of the repo at dir, the main one first.
+func Worktrees(dir string) ([]Worktree, error) {
+	list, err := git.Run(dir, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
+	var out []Worktree
+	for _, l := range git.Lines(list) {
+		switch {
+		case strings.HasPrefix(l, "worktree "):
+			out = append(out, Worktree{Path: strings.TrimPrefix(l, "worktree ")})
+		case len(out) == 0:
+		case strings.HasPrefix(l, "HEAD "):
+			if h := strings.TrimPrefix(l, "HEAD "); strings.Trim(h, "0") != "" {
+				out[len(out)-1].Head = h
+			}
+		case strings.HasPrefix(l, "branch "):
+			out[len(out)-1].Branch = strings.TrimPrefix(l, "branch refs/heads/")
+		}
+	}
+	return out, nil
+}
+
+// AppWorktree is a worktree the app created under branches/<b>/<repo>/.claude/worktrees/.
 type AppWorktree struct {
 	Repo   string `json:"repo"`
 	Path   string `json:"path"`
 	Branch string `json:"branch"`
 }
 
-// AppWorktrees lists the worktrees the app leaves in <repo>/.claude/worktrees/ (not the ones in branches/).
+// AppWorktrees lists the worktrees the app left inside the branch clones.
 func (w *Workspace) AppWorktrees() []AppWorktree {
 	out := []AppWorktree{}
-	for _, r := range w.Repos {
-		repoDir := filepath.Join(w.Root, r.Name)
-		list, err := git.Run(repoDir, "worktree", "list", "--porcelain")
+	for _, b := range w.BranchFolders() {
+		bdir := w.BranchDir(b)
+		repos, _, err := w.BranchRepos(bdir)
 		if err != nil {
 			continue
 		}
-		real, err := filepath.EvalSymlinks(repoDir) // git reports real paths (e.g. /private/var on macOS)
-		if err != nil {
-			continue
-		}
-		prefix := filepath.Join(real, ".claude", "worktrees") + string(filepath.Separator)
-		var cur AppWorktree
-		flush := func() {
-			if strings.HasPrefix(cur.Path, prefix) {
-				out = append(out, AppWorktree{r.Name, cur.Path, cur.Branch})
+		for _, r := range repos {
+			clone := filepath.Join(bdir, r.Name)
+			real, err := filepath.EvalSymlinks(clone) // git reports real paths (e.g. /private/var on macOS)
+			if err != nil {
+				continue
 			}
-			cur = AppWorktree{}
-		}
-		for _, l := range git.Lines(list) {
-			switch {
-			case strings.HasPrefix(l, "worktree "):
-				flush()
-				cur.Path = strings.TrimPrefix(l, "worktree ")
-			case strings.HasPrefix(l, "branch "):
-				cur.Branch = strings.TrimPrefix(strings.TrimPrefix(l, "branch "), "refs/heads/")
+			wts, err := Worktrees(clone)
+			if err != nil {
+				continue
+			}
+			prefix := filepath.Join(real, ".claude", "worktrees") + string(filepath.Separator)
+			for _, wt := range wts {
+				if strings.HasPrefix(wt.Path, prefix) {
+					out = append(out, AppWorktree{r.Name, wt.Path, wt.Branch})
+				}
 			}
 		}
-		flush()
 	}
 	return out
 }

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"grove/internal/git"
 	"grove/internal/msg"
 	"grove/internal/workspace"
 )
@@ -15,19 +14,22 @@ import (
 //go:embed templates/CLAUDE.md
 var claudeTemplate string
 
-type initStep struct {
-	Repo   string `json:"repo"`
-	Cloned bool   `json:"cloned"`
-	Note   string `json:"note,omitempty"`
-}
-
-// cmdInit clones missing repos and sets up .secrets/, branches/, .gitignore, CLAUDE.md and the lock.
+// cmdInit writes grove.toml (converting repos.txt if that is what the workspace has), then sets up
+// .secrets/<repo>/, branches/, .gitignore and CLAUDE.md. It clones nothing: `grove branch` does.
 func cmdInit(args []string) error {
 	_, o, err := parseCmd("init", "usage.init", args, false)
 	if err != nil {
 		return err
 	}
-	w, err := openHere()
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	root, config, err := workspace.InitConfig(wd)
+	if err != nil {
+		return err
+	}
+	w, err := workspace.Open(root) // also validates grove.toml
 	if err != nil {
 		return err
 	}
@@ -41,45 +43,19 @@ func cmdInit(args []string) error {
 	if err := os.Chmod(secrets, 0o700); err != nil {
 		return err
 	}
-
-	steps := []initStep{}
+	names := []string{}
 	for _, r := range w.Repos {
-		st := initStep{Repo: r.Name}
-		dir := filepath.Join(w.Root, r.Name)
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-			if _, err := os.Stat(dir); err == nil {
-				return failf("err.not_git_repo", r.Name)
-			}
-			if _, err := git.Run(w.Root, "clone", "-q", "--", r.URL, dir); err != nil {
-				return failf("err.clone", r.Name, err)
-			}
-			st.Cloned = true
-		}
 		if err := os.MkdirAll(filepath.Join(secrets, r.Name), 0o700); err != nil {
 			return err
 		}
-		// lock for the checkout; a repo's own settings.local.json is left alone
-		local := filepath.Join(dir, ".claude", "settings.local.json")
-		if data, err := os.ReadFile(local); err == nil && !strings.Contains(string(data), "/.secrets\"") {
-			st.Note = msg.T("out.init_own_settings")
-		} else {
-			if err := workspace.WriteSettings(local, w.Root, []string{dir}, nil); err != nil {
-				return err
-			}
-			if err := workspace.AppendLine(filepath.Join(dir, ".git", "info", "exclude"), "/.claude/settings.local.json"); err != nil {
-				return err
-			}
-		}
-		if err := workspace.LinkSecrets(dir); err != nil {
-			return failf("err.secrets", r.Name, err)
-		}
-		if err := workspace.AppendLine(filepath.Join(w.Root, ".gitignore"), "/"+r.Name+"/"); err != nil {
-			return err
-		}
-		steps = append(steps, st)
+		names = append(names, r.Name)
+	}
+	gitignore := filepath.Join(w.Root, ".gitignore")
+	if err := dropOldRepoLines(gitignore, w); err != nil {
+		return err
 	}
 	for _, l := range []string{"/.secrets/", "/branches/"} {
-		if err := workspace.AppendLine(filepath.Join(w.Root, ".gitignore"), l); err != nil {
+		if err := workspace.AppendLine(gitignore, l); err != nil {
 			return err
 		}
 	}
@@ -99,20 +75,55 @@ func cmdInit(args []string) error {
 		created = true
 	}
 
-	return emit(o, map[string]any{"root": w.Root, "repos": steps, "claude_md_created": created}, func(out io.Writer) {
-		for _, s := range steps {
-			if s.Cloned {
-				line(out, "out.init_cloned", s.Repo)
-			} else {
-				line(out, "out.init_existing", s.Repo)
-			}
-			if s.Note != "" {
-				line(out, "out.warning", s.Note)
-			}
+	trusted, terr := workspace.TrustFolder(w.Root)
+	res := map[string]any{"root": w.Root, "config": config, "repos": names, "claude_md_created": created, "trusted": trusted}
+	if terr != nil {
+		res["trust_warning"] = terr.Error()
+	}
+	return emit(o, res, func(out io.Writer) {
+		switch config {
+		case "converted":
+			line(out, "out.init_converted")
+		case "created":
+			line(out, "out.init_config_created")
+		}
+		for _, n := range names {
+			line(out, "out.init_repo", n)
 		}
 		if created {
 			line(out, "out.init_claude_md")
 		}
+		if terr != nil {
+			line(out, "out.trust_warning", terr)
+		}
 		line(out, "out.init_next", secrets)
 	})
+}
+
+// dropOldRepoLines removes the "/<repo>/" lines older versions wrote to .gitignore for root
+// checkouts, but only for repos whose root folder no longer exists.
+func dropOldRepoLines(gitignore string, w *workspace.Workspace) error {
+	data, err := os.ReadFile(gitignore)
+	if os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	old := map[string]bool{}
+	for _, r := range w.Repos {
+		if _, err := os.Stat(filepath.Join(w.Root, r.Name)); os.IsNotExist(err) {
+			old["/"+r.Name+"/"] = true
+		}
+	}
+	lines := strings.Split(string(data), "\n")
+	kept := lines[:0]
+	for _, l := range lines {
+		if !old[l] {
+			kept = append(kept, l)
+		}
+	}
+	if len(kept) == len(lines) {
+		return nil
+	}
+	return os.WriteFile(gitignore, []byte(strings.Join(kept, "\n")), 0o644)
 }

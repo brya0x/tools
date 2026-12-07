@@ -1,0 +1,36 @@
+# grove.toml: the configuration of this workspace. Every grove command reads it, walking up from
+# the current folder to the one that holds it. Lines starting with # are off; the examples show
+# each option with its default or a sample value.
+
+# Used in Herdr space names ({name} in herdr.space).
+name = {{name}}
+
+# Repos, in merge order: list what others depend on first. `grove branch` clones each one into
+# branches/<branch>/<repo>. `setup` runs in each fresh clone, after the clone and its secrets are linked.
+{{repos}}
+# [[repos]]
+# name  = "api"                          # folder name in branches/<branch>/; not "branches" or ".secrets"
+# url   = "https://github.com/org/api.git"
+# setup = ["composer install"]           # shell commands, run in order; `grove install` runs them again
+
+# Ports per branch: port = base + step*slot + offset. Each branch gets the lowest free slot,
+# kept in branches/<branch>/.grove/branch.toml. Base 1024-65535; offsets are below step.
+# [ports]
+# base = 20000
+# step = 100
+#
+# [ports.offsets]
+# console_api = 3                        # name: lower case; `grove run` exports GROVE_PORT_CONSOLE_API
+
+# Apps for `grove run <app>`: cmd runs with sh -c in <branch>/<repo>/<dir>.
+# [apps.console-api]
+# repo = "api"                           # a repo of this file
+# dir  = "console/api"                   # optional, relative to the repo
+# cmd  = "pnpm dev --port $GROVE_PORT_CONSOLE_API"
+
+# Herdr (`grove open <branch>`): one space for the workspace. Each branch gets a tab, named after the
+# branch, in its folder; the space is created with its main tab, in the workspace folder.
+# [herdr]
+# space = "{name}"                       # the space's name; {name} is the workspace name
+# main  = "principal"                    # the space's first tab
+# argv  = ["claude"]                     # optional: what each branch tab runs (default: a shell)

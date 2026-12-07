@@ -1,4 +1,4 @@
-// Command grove manages a multi-repo workspace: a folder with repos.txt, cloned repos and branch
+// Command grove manages a multi-repo workspace: a folder with grove.toml, cloned repos and branch
 // folders (branches/<branch>/) holding one git worktree per repo. Standard library only.
 package main
 

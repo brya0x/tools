@@ -14,7 +14,7 @@ type pushStep struct {
 	Uncommitted int    `json:"uncommitted"` // uncommitted lines: NOT pushed
 }
 
-// cmdPush pushes the branch to origin in each repo, in repos.txt order. Stops at the first error.
+// cmdPush pushes the branch to origin in each repo, in grove.toml order. Stops at the first error.
 func cmdPush(args []string) error {
 	pos, o, err := parseCmd("push", "usage.push", args, true)
 	if err != nil {

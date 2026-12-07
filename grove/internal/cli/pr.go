@@ -61,7 +61,7 @@ func findOrCreatePR(wt, branch, title, body string) (string, bool, error) {
 	return strings.TrimSpace(out), true, nil // gh prints the PR URL
 }
 
-// cmdPR opens one PR per repo, in repos.txt order (= merge order). It first creates or finds all
+// cmdPR opens one PR per repo, in grove.toml order (= merge order). It first creates or finds all
 // of them, then writes the links to all of them into each body. With --dry-run it only prints titles and bodies.
 func cmdPR(args []string) error {
 	pos, o, err := parseCmd("pr", "usage.pr", args, true)

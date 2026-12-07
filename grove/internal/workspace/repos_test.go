@@ -13,7 +13,7 @@ func TestParseRepos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Repo{{"example-3", "git@x:3.git"}, {"example-2", "https://x/2.git"}}
+	want := []Repo{{Name: "example-3", URL: "git@x:3.git"}, {Name: "example-2", URL: "https://x/2.git"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -39,7 +39,7 @@ func TestParseReposRejects(t *testing.T) {
 
 func TestOpenWorkspaceWalksUp(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "repos.txt"), []byte("a u\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ConfigFile), []byte("[[repos]]\nname = \"a\"\nurl = \"u\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	deep := filepath.Join(root, "branches", "x", "a")

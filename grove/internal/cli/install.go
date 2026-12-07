@@ -50,8 +50,9 @@ type installStep struct {
 	Result  string `json:"result"` // ok | dry_run | none
 }
 
-// cmdInstall installs dependencies in each worktree of the branch. Note: npm and composer run
-// the repo's scripts; that is what this command is asked to do.
+// cmdInstall installs dependencies in each clone of the branch: the repo's setup commands when it has
+// any, otherwise what its manifests imply. Note: npm and composer run the repo's scripts; that is
+// what this command is asked to do.
 func cmdInstall(args []string) error {
 	pos, o, err := parseCmd("install", "usage.install", args, true)
 	if err != nil {
@@ -73,6 +74,19 @@ func cmdInstall(args []string) error {
 	steps := []installStep{}
 	for _, r := range repos {
 		wt := filepath.Join(bdir, r.Name)
+		if len(r.Setup) > 0 {
+			for _, c := range r.Setup {
+				if o.dry {
+					steps = append(steps, installStep{Repo: r.Name, Command: c, Result: "dry_run"})
+					continue
+				}
+				if err := runTool(wt, "sh", "-c", c); err != nil {
+					return failf("err.install", r.Name, c, err)
+				}
+				steps = append(steps, installStep{Repo: r.Name, Command: c, Result: "ok"})
+			}
+			continue
+		}
 		plan := installSteps(wt)
 		if len(plan) == 0 {
 			steps = append(steps, installStep{Repo: r.Name, Result: "none"})

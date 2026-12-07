@@ -2,7 +2,6 @@ package cli
 
 import (
 	"io"
-	"os"
 	"path/filepath"
 
 	"grove/internal/workspace"
@@ -10,13 +9,15 @@ import (
 
 type branchStep struct {
 	Repo     string `json:"repo"`
-	Worktree string `json:"worktree"`
-	State    string `json:"state"` // local | remote | new | existing
+	Worktree string `json:"worktree"` // the clone's folder (name kept for JSON compatibility)
+	State    string `json:"state"`    // remote | new | existing (clone already there, left as is)
 }
 
-// cmdBranch creates branches/<branch>/ with one worktree per repo, links secrets and writes the lock.
+// cmdBranch creates branches/<branch>/ with one clone per repo, links secrets, runs each repo's setup
+// in its fresh clones, and writes the lock and the port slot. A failure keeps what was made and
+// locks it, so the rest of the branch stays protected.
 func cmdBranch(args []string) error {
-	pos, o, err := parseCmd("branch", "usage.branch", args, false)
+	pos, o, err := parseCmd("branch", "usage.branch", args, false, "no-setup")
 	if err != nil {
 		return err
 	}
@@ -32,43 +33,93 @@ func cmdBranch(args []string) error {
 		return err
 	}
 	bdir := w.BranchDir(branch)
-	steps := []branchStep{}
 	for _, n := range names {
-		r, ok := w.Find(n)
-		if !ok {
+		if _, ok := w.Find(n); !ok {
 			return failf("err.no_repo", n)
 		}
-		repoDir := filepath.Join(w.Root, r.Name)
-		if _, err := os.Stat(filepath.Join(repoDir, ".git")); err != nil {
-			return failf("err.not_cloned", r.Name)
-		}
+	}
+	// early: fail before cloning when no slot is left. The slot itself is decided at the lock step.
+	if _, err := w.FreeSlot(branch); err != nil {
+		return err
+	}
+
+	steps := []branchStep{}
+	var failed error
+	for _, n := range names {
+		r, _ := w.Find(n)
 		wt := filepath.Join(bdir, r.Name)
-		state, err := workspace.AddWorktree(repoDir, branch, wt)
+		state, err := workspace.CloneBranch(w.Root, r.URL, branch, wt)
 		if err != nil {
-			return failf("err.repo", r.Name, err)
+			failed = failf("err.clone", r.Name, err)
+			break
 		}
 		if err := workspace.LinkSecrets(wt); err != nil {
-			return failf("err.secrets", r.Name, err)
+			failed = failf("err.secrets", r.Name, err)
+			break
 		}
 		steps = append(steps, branchStep{r.Name, wt, state})
+		if state == "existing" || o.noSetup {
+			continue
+		}
+		for _, c := range r.Setup {
+			if err := runTool(wt, "sh", "-c", c); err != nil {
+				failed = failf("err.setup", r.Name, c, err, branch)
+				break
+			}
+		}
+		if failed != nil {
+			break
+		}
 	}
+	// the clones made so far get their lock and slot even when a later step fails
 	repos, _, err := w.BranchRepos(bdir)
 	if err != nil {
 		return err
 	}
+	if len(repos) == 0 && failed != nil {
+		return failed
+	}
 	allow := make([]string, 0, len(repos))
 	wts := make([]string, 0, len(repos))
 	for _, r := range repos {
-		allow = append(allow, filepath.Join(w.Root, r.Name, ".git"))
+		allow = append(allow, filepath.Join(bdir, r.Name, ".git"))
 		wts = append(wts, filepath.Join(bdir, r.Name))
 	}
 	if err := workspace.WriteSettings(filepath.Join(bdir, ".claude", "settings.json"), w.Root, wts, allow); err != nil {
 		return err
 	}
-	return emit(o, map[string]any{"branch": branch, "dir": bdir, "repos": steps}, func(out io.Writer) {
+	// shortcut: two branches started at the same moment could pick the same free slot; lock a slot file if that ever happens
+	slot, ok, err := w.StoredSlot(branch)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		if slot, err = w.FreeSlot(branch); err != nil {
+			return err
+		}
+	}
+	ports, err := w.PortsOf(slot)
+	if err != nil {
+		return err
+	}
+	if err := w.SaveSlot(branch, slot); err != nil {
+		return err
+	}
+	if failed != nil {
+		return failed
+	}
+	trusted, terr := workspace.TrustFolder(w.Root) // covers bdir too: trust is inherited by subfolders
+	res := map[string]any{"branch": branch, "dir": bdir, "repos": steps, "trusted": trusted, "slot": slot, "ports": ports}
+	if terr != nil {
+		res["trust_warning"] = terr.Error()
+	}
+	return emit(o, res, func(out io.Writer) {
 		io.WriteString(out, bdir+"\n")
 		for _, s := range steps {
 			line(out, "out.branch_repo", s.Repo, s.State)
+		}
+		if terr != nil {
+			line(out, "out.trust_warning", terr)
 		}
 		line(out, "out.branch_open")
 	})

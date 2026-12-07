@@ -216,7 +216,8 @@ func (d Deps) call(ctx context.Context, name string, args map[string]any) (strin
 		case errors.Is(err, secret.ErrOrigin):
 			return "", fmt.Errorf("the URL of this connector changed after header %s was approved: run `connectors secret set %s %s` again if the new URL is right", h, d.Name, h)
 		case err != nil:
-			return "", fmt.Errorf("could not read the secret for header %s", h)
+			// The Keychain error is a status code and text, never the value.
+			return "", fmt.Errorf("could not read the secret for header %s: %v", h, err)
 		}
 		headers[h] = v
 		values = append(values, v)

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -172,5 +173,16 @@ func TestUnknownTool(t *testing.T) {
 	r := newRig(t, "block")
 	if _, isErr := r.call(t, "nope", nil); !isErr {
 		t.Error("unknown tool should be an error")
+	}
+}
+
+func TestKeychainErrorIsShown(t *testing.T) {
+	r := newRig(t, "block")
+	r.deps.Secret = func(string, string, string) (string, error) {
+		return "", errors.New("keychain: User canceled the operation. (OSStatus -128)")
+	}
+	text, isErr := r.call(t, "query", map[string]any{"query": "{ a }"})
+	if !isErr || !strings.Contains(text, "OSStatus -128") || r.hits != 0 {
+		t.Errorf("text=%q hits=%d", text, r.hits)
 	}
 }

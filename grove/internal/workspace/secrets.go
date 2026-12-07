@@ -10,57 +10,57 @@ import (
 	"grove/internal/git"
 )
 
-// LinkSecrets links the files of <root>/.secrets/<repo>/ into the clone or worktree wt, at the
-// same relative path, and adds them to .git/info/exclude so git ignores them. It never reads their
-// contents. The clone is the parent of the common git dir (so app worktrees inside a clone work
-// too), its folder name is the repo, and the workspace is found by walking up to grove.toml.
-// Folders outside a workspace, or clones of repos not in grove.toml, are left alone.
-func LinkSecrets(wt string) error {
+// LinkSecrets links the [[secrets]] of grove.toml that belong to the clone (or app worktree) wt: a
+// symlink from <root>/.secrets/<file> to wt/<to>, and <to> is added to .git/info/exclude when git does
+// not ignore it. It never overwrites what is at <to> and never reads the secret. It returns the <to>
+// paths whose source file is missing (they are not linked). The clone is the parent of the common
+// git dir (so app worktrees inside a clone work too), its folder name is the repo, and the workspace
+// is found by walking up to grove.toml. Folders outside a workspace, or clones of repos not in
+// grove.toml, are left alone.
+func LinkSecrets(wt string) (missing []string, err error) {
 	common, err := git.Run(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	common = strings.TrimSpace(common)
 	clone := filepath.Dir(common)
 	w, err := Open(clone)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	name := filepath.Base(clone)
 	if _, ok := w.Find(name); !ok {
-		return nil
-	}
-	src := filepath.Join(w.Root, ".secrets", name)
-	if _, err := os.Stat(src); err != nil {
-		return nil
+		return nil, nil
 	}
 	exclude := filepath.Join(common, "info", "exclude")
-	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	for _, sc := range w.SecretsOf(name) {
+		src := w.SecretSource(sc)
+		if _, err := os.Stat(src); err != nil {
+			missing = append(missing, sc.To)
+			continue
 		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(src, p)
-		if err != nil {
-			return err
-		}
-		dst := filepath.Join(wt, rel)
+		dst := filepath.Join(wt, sc.To)
 		if _, err := os.Lstat(dst); err == nil {
-			return nil // already exists (file or link): never overwritten
+			continue // already there (file or link): never overwritten
 		}
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return err
+			return missing, err
 		}
-		if err := os.Symlink(p, dst); err != nil {
-			return err
+		if err := os.Symlink(src, dst); err != nil {
+			return missing, err
 		}
-		if _, err := git.Run(wt, "check-ignore", "-q", rel); err != nil { // not ignored: hide it from git
-			return AppendLine(exclude, "/"+filepath.ToSlash(rel))
+		if _, err := git.Run(wt, "check-ignore", "-q", sc.To); err != nil { // not ignored: hide it from git
+			if err := AppendLine(exclude, "/"+filepath.ToSlash(sc.To)); err != nil {
+				return missing, err
+			}
 		}
-		return nil
-	})
+	}
+	return missing, nil
+}
+
+// SecretSource is the file of .secrets/ that a secret links to.
+func (w *Workspace) SecretSource(s Secret) string {
+	return filepath.Join(w.Root, ".secrets", s.File)
 }
 
 // AppendLine appends line to file unless it is already an exact line; creates the file if missing.

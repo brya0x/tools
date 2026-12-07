@@ -74,7 +74,7 @@ func findSpace(spaces []herdrSpace, name string) (herdrSpace, bool) {
 
 // openCalls plans `grove open <branch>`. The workspace has one space (herdr.space, {name} = the
 // workspace name). Created with it: its main tab, in the workspace folder. Each branch gets one tab,
-// named after the branch, in its folder, running herdr.argv if set. A tab that already exists is not added again.
+// named after the branch, in its folder, running herdr.argv if set (a claude there gets --name <branch>). A tab that already exists is not added again.
 func openCalls(w *workspace.Workspace, branch string, spaces []herdrSpace) (name string, calls []herdrCall) {
 	name = strings.ReplaceAll(w.Herdr.Space, "{name}", w.Name)
 	ref := spacePlaceholder
@@ -90,9 +90,24 @@ func openCalls(w *workspace.Workspace, branch string, spaces []herdrSpace) (name
 	}
 	args := map[string]any{"name": branch, "space": ref, "folder": w.BranchDir(branch)}
 	if len(w.Herdr.Argv) > 0 {
-		args["argv"] = w.Herdr.Argv
+		args["argv"] = withSessionName(w.Herdr.Argv, branch)
 	}
 	return name, append(calls, herdrCall{Command: "tab.new", Args: args})
+}
+
+// withSessionName makes a claude session in a branch tab carry the tab's name: `claude -n <branch>`
+// (`--name` is claude's display name for the session). argv is copied, never changed. Other programs,
+// and a claude that already has -n/--name, are left alone.
+func withSessionName(argv []string, branch string) []string {
+	if len(argv) == 0 || filepath.Base(argv[0]) != "claude" {
+		return argv
+	}
+	for _, a := range argv {
+		if a == "-n" || a == "--name" || strings.HasPrefix(a, "--name=") || strings.HasPrefix(a, "-n=") {
+			return argv
+		}
+	}
+	return append(append([]string{}, argv...), "--name", branch)
 }
 
 // callHerdr runs one call and stores its reply. Herdr prints {"error": ...} and exits 1 on failure.

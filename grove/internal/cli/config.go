@@ -43,7 +43,7 @@ func cmdConfig(args []string) error {
 		}
 		branches = append(branches, bc)
 	}
-	res := map[string]any{"name": w.Name, "root": w.Root, "repos": w.Repos, "ports": w.Ports, "apps": w.Apps, "herdr": w.Herdr, "branches": branches}
+	res := map[string]any{"name": w.Name, "root": w.Root, "repos": w.Repos, "secrets": w.Secrets, "ports": w.Ports, "apps": w.Apps, "herdr": w.Herdr, "branches": branches}
 	return emit(o, res, func(out io.Writer) {
 		enc := toml.NewEncoder(out)
 		enc.Indent = ""

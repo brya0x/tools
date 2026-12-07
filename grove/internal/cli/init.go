@@ -15,7 +15,7 @@ import (
 var claudeTemplate string
 
 // cmdInit writes grove.toml (converting repos.txt if that is what the workspace has), then sets up
-// .secrets/<repo>/, branches/, .gitignore and CLAUDE.md. It clones nothing: `grove branch` does.
+// .secrets/ (one flat folder), branches/, .gitignore and CLAUDE.md. It clones nothing: `grove branch` does.
 func cmdInit(args []string) error {
 	_, o, err := parseCmd("init", "usage.init", args, false)
 	if err != nil {
@@ -45,9 +45,6 @@ func cmdInit(args []string) error {
 	}
 	names := []string{}
 	for _, r := range w.Repos {
-		if err := os.MkdirAll(filepath.Join(secrets, r.Name), 0o700); err != nil {
-			return err
-		}
 		names = append(names, r.Name)
 	}
 	gitignore := filepath.Join(w.Root, ".gitignore")

@@ -110,8 +110,7 @@
   "out.gh_problem": "gh: %v",
   "out.gh_unexpected": "gh: unexpected response",
   "out.init_claude_md": "CLAUDE.md created: fill in the TODOs",
-  "out.init_repo": "%s: .secrets folder ready (grove branch clones it)",
-  "out.init_next": "Next: copy your secrets into %s/<repo>/ (the tool never reads them).",
+  "out.init_next": "Next: copy your secrets into %s, one file each; grove.toml [[secrets]] says where each one is linked (grove never reads them).",
   "out.install_done": "%s: `%s` done",
   "out.install_dry_run": "%s: `%s` dry run",
   "out.install_none": "%s: no install step detected",
@@ -157,5 +156,14 @@
   "pr.body_pending": "(pending)",
   "pr.body_this": "  ← this PR",
 
-  "out.open_exists": "branch %s: tab already in space %s"
+  "out.open_exists": "branch %s: tab already in space %s",
+  "out.secret_missing": "secret not linked: its file is missing in .secrets/ (%s)",
+
+  "err.cfg_secret_file": "%s: file %q must be a file name directly in .secrets/ (no \"/\", not empty)",
+  "err.cfg_secret_dup": "%s: file %q is already used by another secret",
+  "err.cfg_secret_repo": "%s: repo %q is not in [[repos]]",
+  "err.cfg_secret_to": "%s: to %q must be a relative path inside the clone (no \"..\")",
+  "err.cfg_secret_to_dup": "%s: to %q is already used in repo %q",
+
+  "out.init_repo": "%s: repo in grove.toml (grove branch clones it)"
 }

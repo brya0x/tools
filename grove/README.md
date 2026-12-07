@@ -9,7 +9,7 @@ with its own clone of each repo, all on the same branch:
 ```
 <ws>/
 ├── grove.toml       ← the whole configuration (repos in merge order, setup, ports, apps, Herdr)
-├── .secrets/<repo>/ ← secrets, linked into each clone
+├── .secrets/        ← one flat file per secret, linked into the clones (see [[secrets]])
 └── branches/<branch>/
     ├── .claude/settings.json
     ├── .grove/branch.toml ← the branch's port slot
@@ -93,16 +93,18 @@ argv  = ["claude"]                 # optional: what each branch's tab runs (defa
 |---|---|
 | `name` | Workspace name, used in `herdr.space`. Default: the folder name. |
 | `[[repos]]` `name`, `url` | Required. The name: letters, digits, `.` `_` `-`; not `branches` or `.secrets`; unique. The URL must not start with `-`. |
+| `[[secrets]]` `file`, `repo`, `to` | One secret. `file` is a file directly in `.secrets/` (no `/`, unique). `repo` is a repo of `[[repos]]`. `to` is the path in that repo's clone where the file is linked (relative, no `..`, unique per repo). Example: `file = "jitsubai.extension.env.local"`, `repo = "jitsubai"`, `to = "extension/.env.local"`. |
 | `[[repos]]` `setup` | Shell commands (`sh -c`, in the clone, in order). Run by `grove branch` in fresh clones, and by `grove install`. |
 | `[ports]` `base`, `step` | Port of a branch's offset = `base + step*slot + offset`. Every port must stay in 1024–65535. |
 | `[ports.offsets]` | Name → offset. Names are lower case (`[a-z][a-z0-9_]*`); the env var is `GROVE_PORT_` + upper case name. |
 | `[apps.<name>]` `repo`, `dir`, `cmd` | What `grove run <name>` starts. `cmd` runs with `sh -c` in `<branch>/<repo>/<dir>`. |
 | `[herdr]` `space` | Name of the workspace's space. `{name}` is replaced by `name`. Default `{name}`. |
 | `[herdr]` `main` | Name of the space's first tab, in the workspace folder. Default `principal`. |
-| `[herdr]` `argv` | Optional. Command of each branch's tab, in the branch folder. Default: a shell. |
+| `[herdr]` `argv` | Optional. Command of each branch's tab, in the branch folder. Default: a shell. If it runs `claude` and has no `-n`/`--name`, `grove open` appends `--name <branch>`, so the Herdr tab and the Claude session share a name. |
 
 Validation at load (errors name the key path, and the line for syntax errors): unknown keys, bad repo names, duplicate
-repos, empty or dash-led URLs, ports out of range, bad or duplicate offsets, an offset not below `step`, a base plus the
+repos, empty or dash-led URLs, a secret whose `file` has a `/` or is duplicated, a secret whose `repo` is not listed, a `to` that is
+absolute, has `..`, or is repeated in the same repo, ports out of range, bad or duplicate offsets, an offset not below `step`, a base plus the
 largest offset above 65535, an app whose repo is not listed, an app with no `cmd`, a `dir` that leaves the repo.
 
 ### Port slots
@@ -121,7 +123,7 @@ Every other command refuses a folder that only has `repos.txt` and says to run `
 
 | Command | What it does |
 |---|---|
-| `grove init` | Clones nothing. Without a `grove.toml`: converts `repos.txt` if there is one, else writes a commented `grove.toml`; an existing `grove.toml` is never overwritten. Then checks it loads; creates `.secrets/<repo>/`, `branches/`, `.gitignore` and `CLAUDE.md` (if missing); marks the workspace trusted for Claude Code. Drops `/<repo>/` lines that older versions wrote to `.gitignore` when that root folder no longer exists. Idempotent. |
+| `grove init` | Clones nothing. Without a `grove.toml`: converts `repos.txt` if there is one, else writes a commented `grove.toml`; an existing `grove.toml` is never overwritten. Then checks it loads; creates `.secrets/` (flat: no folder per repo), `branches/`, `.gitignore` and `CLAUDE.md` (if missing); marks the workspace trusted for Claude Code. Drops `/<repo>/` lines that older versions wrote to `.gitignore` when that root folder no longer exists. Idempotent. |
 | `grove branch <branch> <repo>... [--no-setup]` | Clones each repo's URL into `branches/<branch>/<repo>` (`git clone --filter=blob:none`). If origin has `<branch>`, checks it out tracking `origin/<branch>`; otherwise creates it from origin's default branch (`origin/HEAD`) with no upstream until `grove push`. Repeat to add repos later; a repo already there is left as is (its setup does not run again). Links secrets, then runs the repo's `setup` in the fresh clone, writes `.claude/settings.json`, saves the branch's port slot, marks the workspace trusted (see Design notes). `--no-setup` skips the setup commands. |
 | `grove status <branch>` | Per repo: branch, uncommitted changes, unpushed commits and existing PR (`gh`). A `gh` failure does not stop the rest. |
 | `grove status` | No branch: lists the folders in `branches/` and the worktrees the app left in `branches/<branch>/<repo>/.claude/worktrees/`, for cleanup. |
@@ -129,10 +131,10 @@ Every other command refuses a folder that only has `repos.txt` and says to run `
 | `grove pr <branch> [--dry-run]` | One PR per repo with `gh`. Each body links the others and gives the merge order. Reuses an open PR if one exists. Stops at the first error and reports which PRs were already created. |
 | `grove install <branch> [--dry-run]` | Per repo: runs its `setup` commands if it has any (this is how to finish a branch whose setup failed); otherwise detects `go mod download`, `npm`/`pnpm`/`yarn`, `composer` from the manifests. No manifest, nothing to do. |
 | `grove run <app> [--branch b]` | Runs `cmd` of `[apps.<app>]` with `sh -c` in `branches/<b>/<repo>/<dir>`, replacing grove with the process so signals and the exit code go straight to the app. The environment gets `GROVE_PORT_<OFFSET>` for every offset, `GROVE_BRANCH` and `GROVE_ROOT`. The branch defaults to the branch folder you are in. `--json` prints the launch (dir, command, slot, ports) and starts nothing. |
-| `grove open <branch> [--dry-run]` | Opens the branch in the workspace's Herdr space (`herdr.space`). The space is found by name with `herdr-app ls`; if it does not exist, `herdr-app do space.new` creates it with its main tab in the workspace folder. Then `herdr-app do tab.new` adds one tab named after the branch, in the branch folder, running `herdr.argv`. A tab that already exists is not added again. `herdr-app` is looked up on PATH, then in `~/.local/bin`; if neither has it, the command fails. `--dry-run` reads the spaces (`ls`, read-only), prints the calls and runs no `do`; `--json` lists each call's args and the reply Herdr gave. |
+| `grove open <branch> [--dry-run]` | Opens the branch in the workspace's Herdr space (`herdr.space`). The space is found by name with `herdr-app ls`; if it does not exist, `herdr-app do space.new` creates it with its main tab in the workspace folder. Then `herdr-app do tab.new` adds one tab named after the branch, in the branch folder, running `herdr.argv` (a `claude` there gets `--name <branch>` unless it has `-n`/`--name` already). A tab that already exists is not added again. `herdr-app` is looked up on PATH, then in `~/.local/bin`; if neither has it, the command fails. `--dry-run` reads the spaces (`ls`, read-only), prints the calls and runs no `do`; `--json` lists each call's args and the reply Herdr gave. |
 | `grove config [--json]` | Read-only. Prints the resolved `grove.toml`, then each branch's slot and ports (`null` for a branch with no slot yet). |
 | `grove rm <branch>` | Deletes the branch folder and its clones. Deleting a clone deletes everything only it has, so it first checks every repo, and every worktree inside it, for uncommitted changes (untracked files included), commits not on any remote branch (all local branches and each worktree's HEAD) and stashes. If any repo has any of them, it removes nothing and says which repo and what. Never forces. It does not fetch: "on a remote" means the remote-tracking refs the clone already has. |
-| `grove link-secrets [folder]` | Links secrets into a clone or into a worktree the app made inside one. Meant as a SessionStart hook: reads `cwd` from the hook's JSON on stdin. Always exits 0. |
+| `grove link-secrets [folder]` | Links the `[[secrets]]` of a clone or of a worktree the app made inside one (symlink, never overwrites, hidden from git). A source file missing from `.secrets/` is warned about and skipped. Meant as a SessionStart hook: reads `cwd` from the hook's JSON on stdin. Always exits 0. |
 | `grove publish <repo>` | **STUB.** Exits with code 3: the publishing mechanism is not decided yet. |
 
 Every command accepts `--help`. Flags work before or after arguments (`grove status saludo --json` = `grove status --json saludo`).
@@ -148,7 +150,7 @@ Every command accepts `--help`. Flags work before or after arguments (`grove sta
 ```bash
 cd ~/code/example
 grove init                              # once: converts repos.txt, or writes grove.toml to fill in
-                                        # then copy your secrets into .secrets/<repo>/
+                                        # then copy your secrets into .secrets/, one file each
 grove branch saludo example-3 example-2 example-1
 cd branches/saludo                   # open your editor or Claude session here
 grove status saludo
@@ -185,7 +187,7 @@ Workspace rules the tool follows (and agents must follow too):
 - Commits per repo: one commit contains changes from one repo only. The tool never commits.
 - `push` and `pr` only when the user asks explicitly.
 - Never paths across repos (`../example-3/...`, `file:../`, `npm link`) in a commit.
-- `.env` files are links into `.secrets/<repo>/`; they are not read. The tool never reads secret contents: it only creates links and hides them from git.
+- Secrets are links from `.secrets/<file>` to the `to` path of their `[[secrets]]` entry in each clone; they are not read. The tool never reads secret contents: it only creates links, never overwrites, and hides them from git.
 - `run` and `open` start processes and windows: only when the user asks.
 
 ## Hook (SessionStart, app-created worktrees)
@@ -207,6 +209,7 @@ Running both is harmless (an existing link is never overwritten), but keep only 
 - `grove branch` and `grove rm` only touch `branches/<branch>/`. Branch names are validated first (no `..`, no absolute paths, no leading dash), so `rm` cannot leave `branches/`.
 - Clones are partial (`--filter=blob:none`): history is fetched, file contents only when needed (checkout, `log -p`, `blame`), which needs access to origin.
 - A new branch starts from origin's default branch as just cloned; there is no stale checkout to fetch first. If a step fails after the clone, the fresh clone is deleted, so retrying does not skip it. A failed setup is different: the clone is kept and locked, `grove branch` does not run setup in an existing clone again, so `grove install <branch>` is the way to finish it.
+- Secrets: the flat `.secrets/` folder and `[[secrets]]`: a folder per repo could not say where a dot becomes a slash, so the path is written in grove.toml. Deny rules in `.claude/settings.json` cover `.secrets/**` and each `to` path, by exact path, so versioned `.env*` files stay usable by git.
 - Setup runs in a fresh clone only, after its secrets are linked, with the environment `grove` was started with (no `GROVE_` variables). Its output goes to stderr.
 - Ports come from slots, not from a hash of the branch name: no two live branches share a port, and a slot is reused after `rm`.
 - `run` replaces the grove process with the app (`syscall.Exec`): signals and the exit code are the app's. The branch comes from the folder you are in, so the app's ports and paths always match.
@@ -224,7 +227,7 @@ setup running only in fresh clones and not with `--no-setup`, a failing setup (c
 a new space, an existing space reused, a branch tab not added twice, `--dry-run --json` output, and a clear failure without `herdr-app`. Also: branch names, flags, PR body text, `install` detection,
 `settings.json`, the trust key in a temporary `~/.claude.json` (never the real one), and an end-to-end run with temporary bare repos as origin
 (`file://` URLs, temporary `HOME`): init clones nothing, a new branch from the default branch (partial clone, no upstream), a branch that exists on origin,
-the default branch itself, adding a repo later, linked secrets, `push` to the bare origin, `rm` refusing for uncommitted changes, for commits only on a local branch and for a stash, `rm` succeeding when everything is pushed, and an app worktree inside a clone (secrets linked by the hook, listed by `status`, blocking `rm` while it has changes).
+the default branch itself, adding a repo later, linked secrets (`[[secrets]]`: links at `to`, a missing source skipped with a warning, no overwrite, nothing shown by git status, the deny rules from the `to` paths), `push` to the bare origin, `rm` refusing for uncommitted changes, for commits only on a local branch and for a stash, `rm` succeeding when everything is pushed, and an app worktree inside a clone (secrets linked by the hook, listed by `status`, blocking `rm` while it has changes).
 
 Tests never run the real `herdr-app`: `open` tests use a fake on PATH, also for `--dry-run` (which calls `ls`).
 

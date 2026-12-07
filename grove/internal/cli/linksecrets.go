@@ -46,7 +46,9 @@ func cmdLinkSecrets(args []string) error {
 	if strings.TrimSpace(dir) == "" {
 		return nil
 	}
-	if err := workspace.LinkSecrets(dir); err != nil {
+	missing, err := workspace.LinkSecrets(dir)
+	warnMissing(missing)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, msg.T("out.link_secrets_failed", dir, err))
 	}
 	return nil

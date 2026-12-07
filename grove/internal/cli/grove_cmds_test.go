@@ -226,3 +226,19 @@ func TestSlotReusedAfterRm(t *testing.T) {
 		t.Fatalf("b moved to slot %d", slot)
 	}
 }
+
+// --json: setup output goes to stderr, so stdout is the JSON alone.
+func TestBranchJSONStdoutIsOnlyJSON(t *testing.T) {
+	root := fixture(t)
+	t.Chdir(root)
+	setConfig(t, root, fmt.Sprintf("[[repos]]\nname = \"repo1\"\nurl = %q\nsetup = [\"echo SETUP-OUTPUT; echo more\"]\n", remote(root, "repo1")))
+	got, err := captureStdout(t, func() error { return cmdBranch([]string{"--json", "b", "repo1"}) })
+	must(t, err)
+	var res map[string]any
+	if err := json.Unmarshal([]byte(got), &res); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, got)
+	}
+	if strings.Contains(got, "SETUP-OUTPUT") {
+		t.Fatal("setup output on stdout")
+	}
+}

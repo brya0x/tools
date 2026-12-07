@@ -77,10 +77,20 @@ func TestInitBranchRm(t *testing.T) {
 		t.Fatal("init cloned repo1 at the root")
 	}
 
-	// test secrets: never read, only the links are checked
-	must(t, os.MkdirAll(filepath.Join(root, ".secrets", "repo1", "sub"), 0o700))
-	must(t, os.WriteFile(filepath.Join(root, ".secrets", "repo1", ".env"), []byte("X=1"), 0o600))
-	must(t, os.WriteFile(filepath.Join(root, ".secrets", "repo1", "sub", "c.json"), []byte("{}"), 0o600))
+	// test secrets: flat files in .secrets/, mapped by [[secrets]]; never read, only the links are checked
+	must(t, os.WriteFile(filepath.Join(root, ".secrets", "repo1.env"), []byte("X=1"), 0o600))
+	must(t, os.WriteFile(filepath.Join(root, ".secrets", "repo1.c.json"), []byte("{}"), 0o600))
+	addSecrets(t, root, `
+[[secrets]]
+file = "repo1.env"
+repo = "repo1"
+to   = ".env"
+
+[[secrets]]
+file = "repo1.c.json"
+repo = "repo1"
+to   = "sub/c.json"
+`)
 
 	// init is idempotent: no duplicated .gitignore lines, no repo lines
 	must(t, cmdInit(nil))
@@ -230,7 +240,8 @@ func TestAppWorktreeInClone(t *testing.T) {
 	root := fixture(t)
 	t.Chdir(root)
 	must(t, cmdInit(nil))
-	must(t, os.WriteFile(filepath.Join(root, ".secrets", "repo1", ".env"), []byte("X=1"), 0o600))
+	must(t, os.WriteFile(filepath.Join(root, ".secrets", "repo1.env"), []byte("X=1"), 0o600))
+	addSecrets(t, root, "\n[[secrets]]\nfile = \"repo1.env\"\nrepo = \"repo1\"\nto = \".env\"\n")
 	must(t, cmdBranch([]string{"b", "repo1"}))
 	clone := filepath.Join(root, "branches", "b", "repo1")
 	app := filepath.Join(clone, ".claude", "worktrees", "app1")
@@ -312,4 +323,12 @@ func captureStdout(t *testing.T, f func() error) (string, error) {
 	out, err := io.ReadAll(r)
 	must(t, err)
 	return string(out), ferr
+}
+
+// addSecrets appends [[secrets]] entries to the workspace's grove.toml.
+func addSecrets(t *testing.T, root, body string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, workspace.ConfigFile))
+	must(t, err)
+	setConfig(t, root, string(data)+body)
 }

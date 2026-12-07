@@ -193,3 +193,45 @@ func write(t *testing.T, path, content string) {
 		t.Fatal(err)
 	}
 }
+
+func TestParseSecrets(t *testing.T) {
+	c, err := ParseConfig(`[[repos]]
+name = "jitsubai"
+url = "u"
+
+[[secrets]]
+file = "jitsubai.extension.env.local"
+repo = "jitsubai"
+to   = "extension/.env.local"
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := c.SecretsOf("jitsubai")
+	if len(got) != 1 || got[0].To != "extension/.env.local" || len(c.SecretsOf("other")) != 0 {
+		t.Fatalf("secrets: %+v", got)
+	}
+}
+
+func TestParseSecretsRejects(t *testing.T) {
+	const repo = "[[repos]]\nname = \"x\"\nurl = \"u\"\n"
+	secret := func(file, repoName, to string) string {
+		return "\n[[secrets]]\nfile = \"" + file + "\"\nrepo = \"" + repoName + "\"\nto = \"" + to + "\"\n"
+	}
+	cases := map[string]struct{ src, want string }{
+		"file with slash": {repo + secret("a/b.env", "x", ".env"), "secrets[1].file"},
+		"file empty":      {repo + secret("", "x", ".env"), "secrets[1].file"},
+		"file dup":        {repo + secret("f", "x", "a") + secret("f", "x", "b"), "secrets[2].file"},
+		"unknown repo":    {repo + secret("f", "nope", ".env"), "secrets[1].repo"},
+		"to absolute":     {repo + secret("f", "x", "/etc/passwd"), "secrets[1].to"},
+		"to dotdot":       {repo + secret("f", "x", "../other/.env"), "secrets[1].to"},
+		"to dot":          {repo + secret("f", "x", "."), "secrets[1].to"},
+		"to dup per repo": {repo + secret("f", "x", ".env") + secret("g", "x", "./.env"), "secrets[2].to"},
+	}
+	for name, c := range cases {
+		_, err := ParseConfig(c.src)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: error %v, want it to name %s", name, err, c.want)
+		}
+	}
+}

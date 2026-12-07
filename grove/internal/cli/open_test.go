@@ -90,7 +90,7 @@ func TestOpenPlanNewSpace(t *testing.T) {
 	tab := res.Calls[1]
 	argv, _ := tab.Args["argv"].([]any)
 	if tab.Command != "tab.new" || tab.Args["name"] != "b" || tab.Args["space"] != spacePlaceholder ||
-		tab.Args["folder"] != filepath.Join(root, "branches", "b") || len(argv) != 1 || argv[0] != "claude" {
+		tab.Args["folder"] != filepath.Join(root, "branches", "b") || fmt.Sprint(argv) != "[claude --name b]" {
 		t.Fatalf("tab.new: %+v", tab)
 	}
 }
@@ -137,5 +137,31 @@ func TestOpenWithoutHerdrFails(t *testing.T) {
 	t.Setenv("PATH", t.TempDir()) // no herdr-app here; HOME is temporary, so ~/.local/bin is empty too
 	if err := cmdOpen([]string{"b"}); err == nil || !strings.Contains(err.Error(), "herdr-app not found") {
 		t.Fatalf("expected a clear failure, got %v", err)
+	}
+}
+
+// A claude branch tab gets --name <branch>, so the Herdr tab and the Claude session share a name.
+func TestOpenClaudeTabGetsSessionName(t *testing.T) {
+	openFixture(t)
+	fakeHerdr(t, withSpace, withSpace)
+	argvOf := func(res openResult) []any {
+		argv, _ := res.Calls[0].Args["argv"].([]any)
+		return argv
+	}
+	if got := argvOf(dryOpen(t)); fmt.Sprint(got) != "[claude --name b]" {
+		t.Fatalf("claude argv = %v, want [claude --name b]", got)
+	}
+	if got := withSessionName([]string{"/usr/local/bin/claude", "--model", "x"}, "b"); fmt.Sprint(got) != "[/usr/local/bin/claude --model x --name b]" {
+		t.Fatalf("absolute path to claude: %v", got)
+	}
+	for _, argv := range [][]string{{"claude", "-n", "mine"}, {"claude", "--name=mine"}, {"claude", "--name", "mine"}, {"claude", "-n=mine"}} {
+		if got := withSessionName(argv, "b"); fmt.Sprint(got) != fmt.Sprint(argv) {
+			t.Fatalf("%v already named: got %v", argv, got)
+		}
+	}
+	for _, argv := range [][]string{{"pnpm", "dev"}, {"claudette"}, {"echo", "claude"}} {
+		if got := withSessionName(argv, "b"); fmt.Sprint(got) != fmt.Sprint(argv) {
+			t.Fatalf("%v is not claude: got %v", argv, got)
+		}
 	}
 }

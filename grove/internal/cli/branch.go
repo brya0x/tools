@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 
+	"grove/internal/msg"
 	"grove/internal/workspace"
 )
 
@@ -53,7 +56,9 @@ func cmdBranch(args []string) error {
 			failed = failf("err.clone", r.Name, err)
 			break
 		}
-		if err := workspace.LinkSecrets(wt); err != nil {
+		missing, err := workspace.LinkSecrets(wt)
+		warnMissing(missing)
+		if err != nil {
 			failed = failf("err.secrets", r.Name, err)
 			break
 		}
@@ -80,12 +85,14 @@ func cmdBranch(args []string) error {
 		return failed
 	}
 	allow := make([]string, 0, len(repos))
-	wts := make([]string, 0, len(repos))
+	links := []string{}
 	for _, r := range repos {
 		allow = append(allow, filepath.Join(bdir, r.Name, ".git"))
-		wts = append(wts, filepath.Join(bdir, r.Name))
+		for _, sc := range w.SecretsOf(r.Name) {
+			links = append(links, filepath.Join(bdir, r.Name, sc.To))
+		}
 	}
-	if err := workspace.WriteSettings(filepath.Join(bdir, ".claude", "settings.json"), w.Root, wts, allow); err != nil {
+	if err := workspace.WriteSettings(filepath.Join(bdir, ".claude", "settings.json"), w.Root, links, allow); err != nil {
 		return err
 	}
 	// shortcut: two branches started at the same moment could pick the same free slot; lock a slot file if that ever happens
@@ -123,4 +130,12 @@ func cmdBranch(args []string) error {
 		}
 		line(out, "out.branch_open")
 	})
+}
+
+// warnMissing says on stderr which secrets were not linked because their file is not in .secrets/.
+// It goes to stderr so that --json stdout stays parseable.
+func warnMissing(missing []string) {
+	for _, to := range missing {
+		fmt.Fprintln(os.Stderr, msg.T("out.secret_missing", to))
+	}
 }

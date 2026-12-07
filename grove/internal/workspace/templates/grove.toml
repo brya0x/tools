@@ -13,6 +13,13 @@ name = {{name}}
 # url   = "https://github.com/org/api.git"
 # setup = ["composer install"]           # shell commands, run in order; `grove install` runs them again
 
+# Secrets: one file each, flat in .secrets/ (no folders). `grove branch` links each one into its repo's
+# clone at `to`, hidden from git and denied to Claude Code. grove never reads or copies them.
+# [[secrets]]
+# file = "api.env.local"                 # a file directly in .secrets/ (no "/"), unique
+# repo = "api"                           # a repo of [[repos]]
+# to   = "env/.env.local"                # relative to the clone, no ".."; unique per repo
+
 # Ports per branch: port = base + step*slot + offset. Each branch gets the lowest free slot,
 # kept in branches/<branch>/.grove/branch.toml. Base 1024-65535; offsets are below step.
 # [ports]
@@ -33,4 +40,5 @@ name = {{name}}
 # [herdr]
 # space = "{name}"                       # the space's name; {name} is the workspace name
 # main  = "principal"                    # the space's first tab
-# argv  = ["claude"]                     # optional: what each branch tab runs (default: a shell)
+# argv  = ["claude"]                     # optional: what each branch tab runs (default: a shell);
+#                                        # claude gets --name <branch> unless it has -n/--name

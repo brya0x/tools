@@ -37,13 +37,22 @@ type Repo struct {
 	Setup []string `toml:"setup,omitempty" json:"setup"` // shell commands, run in each fresh clone
 }
 
+// Secret maps one file of .secrets/ (flat: one level, one file per secret) to a path in a repo's clone.
+// The link is made at `to`; grove never reads or copies the file.
+type Secret struct {
+	File string `toml:"file" json:"file"` // a file directly in .secrets/
+	Repo string `toml:"repo" json:"repo"`
+	To   string `toml:"to" json:"to"` // relative to the clone, no ".."
+}
+
 // Config is the whole of grove.toml.
 type Config struct {
-	Name  string         `toml:"name" json:"name"`
-	Repos []Repo         `toml:"repos" json:"repos"`
-	Ports Ports          `toml:"ports" json:"ports"`
-	Apps  map[string]App `toml:"apps,omitempty" json:"apps"`
-	Herdr Herdr          `toml:"herdr" json:"herdr"`
+	Name    string         `toml:"name" json:"name"`
+	Repos   []Repo         `toml:"repos" json:"repos"`
+	Secrets []Secret       `toml:"secrets,omitempty" json:"secrets"`
+	Ports   Ports          `toml:"ports" json:"ports"`
+	Apps    map[string]App `toml:"apps,omitempty" json:"apps"`
+	Herdr   Herdr          `toml:"herdr" json:"herdr"`
 }
 
 // Ports: a branch's port for an offset is base + step*slot + offset.
@@ -110,6 +119,9 @@ func ParseConfig(src string) (Config, error) {
 			c.Repos[i].Setup = []string{}
 		}
 	}
+	if c.Secrets == nil {
+		c.Secrets = []Secret{}
+	}
 	if c.Ports.Offsets == nil {
 		c.Ports.Offsets = map[string]int{}
 	}
@@ -135,6 +147,30 @@ func (c Config) validate() error {
 		if r.URL == "" || strings.HasPrefix(r.URL, "-") {
 			return msg.Err("err.cfg_repo_url", k+".url", r.URL)
 		}
+	}
+
+	files := map[string]bool{}
+	tos := map[string]bool{}
+	for i, sc := range c.Secrets {
+		k := fmt.Sprintf("secrets[%d]", i+1)
+		if sc.File == "" || strings.Contains(sc.File, "/") || sc.File == "." || sc.File == ".." {
+			return msg.Err("err.cfg_secret_file", k+".file", sc.File)
+		}
+		if files[sc.File] {
+			return msg.Err("err.cfg_secret_dup", k+".file", sc.File)
+		}
+		files[sc.File] = true
+		if !names[sc.Repo] {
+			return msg.Err("err.cfg_secret_repo", k+".repo", sc.Repo)
+		}
+		if !filepath.IsLocal(sc.To) || filepath.Clean(sc.To) == "." {
+			return msg.Err("err.cfg_secret_to", k+".to", sc.To)
+		}
+		key := sc.Repo + "\x00" + filepath.Clean(sc.To)
+		if tos[key] {
+			return msg.Err("err.cfg_secret_to_dup", k+".to", sc.To, sc.Repo)
+		}
+		tos[key] = true
 	}
 
 	p := c.Ports
@@ -199,6 +235,17 @@ func (c Config) PortsOf(slot int) (map[string]int, error) {
 		out[name] = port
 	}
 	return out, nil
+}
+
+// SecretsOf returns the secrets that link into the clone of repo.
+func (c Config) SecretsOf(repo string) []Secret {
+	var out []Secret
+	for _, s := range c.Secrets {
+		if s.Repo == repo {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // Open walks up from dir to the folder that holds grove.toml and loads it.

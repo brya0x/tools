@@ -45,7 +45,7 @@ How the secrets are kept:
   secret values replaced by `[hidden]`; answers are capped (1 MiB read, 60 KB shown).
 - The Keychain item trusts only the `connectors` binary that stored it (measured: another program such as
   `security -w` waits on a dialog; if a person clicks Allow it prints). **Never click Always Allow** for another
-  program. After the code changes and the binary is rebuilt, run `secret set` again.
+  program. After the binary changes the Keychain asks once per secret: Always Allow for `connectors` only.
 - Items made before this version (with `security add-generic-password`) trust `security`: set them again.
 - Claude Code deny rules in `~/.claude/settings.json` (`Bash(security:*)`, `Read(~/Library/Keychains/**)`) are a
   second layer only; shell indirection can get around them.
@@ -53,9 +53,11 @@ How the secrets are kept:
 Measured end to end (fake API on localhost, real Keychain, a pty for `secret set`): the value typed in `secret set`
 reaches the API as the header, comes back as `[hidden]`, never shows in the terminal, and a changed URL origin makes
 `serve` refuse; `rm` leaves nothing. Not verified: that a server started by Claude Code reaches the Keychain without
-a dialog (try it in a fresh session). Measured: a binary built from different bytes cannot read secrets stored by an
-earlier one (a Keychain dialog, then `could not read the secret` if denied): run `secret set` again after any
-change to the code. Rebuilding unchanged code with the flags above gives byte-identical binaries.
+a dialog (try it in a fresh session). Observed: a binary built from different bytes, even signed with the same
+certificate, makes the Keychain ask once per secret. Press Always Allow, for `connectors` only (never for another
+program): nothing is retyped. If the dialog is denied or closed the server answers `could not read the secret`; run
+`secret set` again then. Rebuilding unchanged code with the flags above gives byte-identical binaries, so running
+`install.sh` on its own does not ask again.
 
 Limits: the mutation policy lives in the config file, which an agent can write, so it is a default, not a lock; and an
 agent with a shell can start `connectors serve <name>` itself and talk to it without Claude Code's permission prompt.

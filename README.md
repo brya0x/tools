@@ -30,8 +30,8 @@ BIN_DIR=/usr/local/bin ./install.sh
 ```
 
 Needs Go. Safe to run again. Builds use `-trimpath -buildvcs=false`, so the same source gives the same binary:
-that matters for connectors, whose Keychain secrets trust the exact binary that stored them (a different binary
-makes them unreadable until `connectors secret set` is run again).
+that matters for connectors, whose Keychain secrets trust the exact binary that stored them: after an update that
+changes the code, the Keychain asks once per secret (Always Allow, for `connectors` only; nothing is retyped).
 
 The pane plugin is `connectors@brya0x` (a local marketplace in `connectors/preview`); after installing, run
 `/reload-plugins` in Claude Code and open `/connectors`.

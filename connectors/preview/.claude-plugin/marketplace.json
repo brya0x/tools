@@ -1,0 +1,7 @@
+{
+  "name": "brya0x",
+  "owner": { "name": "local" },
+  "plugins": [
+    { "name": "connectors", "source": "./plugin", "description": "Prototype pane: see, switch off and add MCP connectors. Mock data." }
+  ]
+}

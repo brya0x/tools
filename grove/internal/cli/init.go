@@ -63,7 +63,7 @@ func cmdInit(args []string) error {
 		if data, err := os.ReadFile(local); err == nil && !strings.Contains(string(data), "/.secrets\"") {
 			st.Note = msg.T("out.init_own_settings")
 		} else {
-			if err := workspace.WriteSettings(local, w.Root, nil); err != nil {
+			if err := workspace.WriteSettings(local, w.Root, []string{dir}, nil); err != nil {
 				return err
 			}
 			if err := workspace.AppendLine(filepath.Join(dir, ".git", "info", "exclude"), "/.claude/settings.local.json"); err != nil {

@@ -98,14 +98,29 @@ func TestInitBranchRm(t *testing.T) {
 		t.Fatalf("settings.json is not valid JSON: %v", err)
 	}
 	wantDeny := "Read(/" + filepath.Join(root, ".secrets") + "/**)" // "//path" absolute
-	if !contains(s.Permissions.Deny, wantDeny) || !contains(s.Permissions.Deny, "Read(**/.env*)") {
+	// each secret link is denied by exact path; no glob that would also block versioned .env* files
+	if !contains(s.Permissions.Deny, wantDeny) || !contains(s.Permissions.Deny, "Read(/"+filepath.Join(wt, "sub", "c.json")+")") ||
+		!contains(s.Permissions.Deny, "Edit(/"+filepath.Join(wt, ".env")+")") {
 		t.Fatalf("deny: %v", s.Permissions.Deny)
+	}
+	for _, d := range s.Permissions.Deny {
+		if strings.Contains(d, "*/.env") {
+			t.Fatalf("glob rule over .env* files: %s", d)
+		}
 	}
 	if !s.Sandbox.Enabled || len(s.Sandbox.Filesystem.DenyRead) != 1 || s.Sandbox.Filesystem.DenyRead[0] != filepath.Join(root, ".secrets") {
 		t.Fatalf("sandbox: %+v", s.Sandbox)
 	}
 	if !contains(s.Sandbox.Filesystem.AllowWrite, filepath.Join(root, "repo1", ".git")) {
 		t.Fatalf("allowWrite: %v", s.Sandbox.Filesystem.AllowWrite)
+	}
+
+	// repeating branch rewrites an outdated lock from an older grove
+	settings := filepath.Join(root, "branches", "feat", "x", ".claude", "settings.json")
+	must(t, os.WriteFile(settings, []byte(`{"permissions":{"deny":["Read(**/.env*)"]}}`), 0o644))
+	must(t, cmdBranch([]string{"feat/x", "repo1"}))
+	if data, _ := os.ReadFile(settings); strings.Contains(string(data), "**/.env*") {
+		t.Fatalf("settings not rewritten:\n%s", data)
 	}
 
 	// an existing branch is reused, not recreated

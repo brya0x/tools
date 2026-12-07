@@ -57,10 +57,12 @@ func cmdBranch(args []string) error {
 		return err
 	}
 	allow := make([]string, 0, len(repos))
+	wts := make([]string, 0, len(repos))
 	for _, r := range repos {
 		allow = append(allow, filepath.Join(w.Root, r.Name, ".git"))
+		wts = append(wts, filepath.Join(bdir, r.Name))
 	}
-	if err := workspace.WriteSettings(filepath.Join(bdir, ".claude", "settings.json"), w.Root, allow); err != nil {
+	if err := workspace.WriteSettings(filepath.Join(bdir, ".claude", "settings.json"), w.Root, wts, allow); err != nil {
 		return err
 	}
 	return emit(o, map[string]any{"branch": branch, "dir": bdir, "repos": steps}, func(out io.Writer) {

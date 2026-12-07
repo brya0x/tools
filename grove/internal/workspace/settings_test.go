@@ -10,7 +10,7 @@ import (
 
 func TestWriteSettingsBlocksSecrets(t *testing.T) {
 	p := filepath.Join(t.TempDir(), ".claude", "settings.json")
-	if err := WriteSettings(p, "/Users/x/ws", nil); err != nil {
+	if err := WriteSettings(p, "/Users/x/ws", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(p)

@@ -1,0 +1,7 @@
+{
+  "name": "brya0x",
+  "owner": { "name": "local" },
+  "plugins": [
+    { "name": "tools", "source": "./claude", "description": "Skills for the tools in this repo: tools:grove and tools:connectors." }
+  ]
+}

@@ -5,7 +5,7 @@ See and add the MCP connectors Claude Code can use, including GraphQL APIs whose
 ## Build and install
 
 ```bash
-cd ~/code/tools && ./install.sh   # grove and connectors, plus the Claude Code skill
+cd ~/code/tools && ./install.sh   # grove and connectors, plus the `tools` plugin (skills)
 cd connectors && go test ./...
 ```
 
@@ -68,5 +68,5 @@ The origin binding is what keeps the secret from going anywhere else.
 - `off` / `on`: `claude mcp` has no disable, and claude.ai connectors may only be switchable on the web.
 - `ls` does not show scope, and stdio command lines are not redacted (`shortcut:` in `internal/mcp/list.go`).
 
-`skill/SKILL.md` is the Claude Code skill (`install.sh` links it into `~/.claude/skills/connectors`). The `/connectors` pane
-plugin that used to live in `preview/` was removed: it only ran these commands.
+The Claude Code skill is `tools:connectors`, in `../claude/skills/connectors/SKILL.md` (see the root README). The
+`/connectors` pane plugin that used to live in `preview/` was removed: it only ran these commands.

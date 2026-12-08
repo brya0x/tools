@@ -9,7 +9,7 @@ versioned and replaced without touching the others.
 
 | Tool | What it does |
 |---|---|
-| [connectors](connectors/) | Lists the MCP connectors Claude Code sees, adds http, stdio and GraphQL ones, and runs a GraphQL MCP server whose header secrets live in the macOS Keychain, where no agent can read them. Comes with a Claude Code skill so Claude knows how to use it. |
+| [connectors](connectors/) | Lists the MCP connectors Claude Code sees, adds http, stdio and GraphQL ones, and runs a GraphQL MCP server whose header secrets live in the macOS Keychain, where no agent can read them. |
 | [grove](grove/) | Manages multi-repo workspaces: clones the repos listed in `repos.txt`, creates one git worktree per repo for a feature branch, keeps secrets linked but unreadable, and pushes and opens linked PRs in merge order. |
 
 ## Conventions
@@ -23,9 +23,9 @@ versioned and replaced without touching the others.
 ## Install
 
 ```bash
-./install.sh              # builds grove and connectors, links them into ~/.local/bin, links the connectors skill
+./install.sh              # builds grove and connectors, links them into ~/.local/bin, installs the `tools` plugin
 ./install.sh --test       # runs each tool's tests first
-./install.sh --no-skill   # skip the skill
+./install.sh --no-plugin  # skip the plugin
 BIN_DIR=/usr/local/bin ./install.sh
 ```
 
@@ -33,8 +33,10 @@ Needs Go. Safe to run again. Builds use `-trimpath -buildvcs=false`, so the same
 that matters for connectors, whose Keychain secrets trust the exact binary that stored them: after an update that
 changes the code, the Keychain asks once per secret (Always Allow, for `connectors` only; nothing is retyped).
 
-The skill is `connectors/skill/SKILL.md`, linked as `~/.claude/skills/connectors`: it tells Claude which command does
-what and that secrets are typed by you (`! connectors secret set …`), never through the chat.
+The `tools` plugin (`claude/`, from the local marketplace `brya0x` in `.claude-plugin/`) has only skills, no code:
+`tools:grove` and `tools:connectors` (`claude/skills/<tool>/SKILL.md`). They tell Claude which command does what and the
+rules it must keep (no `push`/`rm` unless asked, secrets typed by you with `! connectors secret set …`, never through the
+chat). Claude Code reads them from this folder: after editing one, run `/reload-plugins`.
 
 ## Build by hand
 

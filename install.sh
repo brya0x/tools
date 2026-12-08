@@ -1,16 +1,16 @@
 #!/bin/sh
-# Builds every tool, links its binary into a bin folder on your PATH, and links the connectors skill into
-# ~/.claude/skills. Safe to run again.
-#   ./install.sh [--no-skill] [--test]      BIN_DIR=~/.local/bin by default
+# Builds every tool, links its binary into a bin folder on your PATH, and (if `claude` is there) installs the
+# `tools` plugin: the tools:grove and tools:connectors skills. Safe to run again.
+#   ./install.sh [--no-plugin] [--test]      BIN_DIR=~/.local/bin by default
 set -eu
 
 root=$(cd "$(dirname "$0")" && pwd)
 bin=${BIN_DIR:-$HOME/.local/bin}
-skill=1
+plugin=1
 test=0
 for a in "$@"; do
   case $a in
-    --no-skill) skill=0 ;;
+    --no-plugin) plugin=0 ;;
     --test) test=1 ;;
     -h|--help) sed -n '2,5p' "$0"; exit 0 ;;
     *) echo "install.sh: unknown flag $a" >&2; exit 2 ;;
@@ -31,11 +31,15 @@ for tool in grove connectors; do
   echo "    $bin/$tool"
 done
 
-if [ "$skill" = 1 ]; then
-  echo "==> Claude Code skill (connectors)"
-  mkdir -p "$HOME/.claude/skills"
-  ln -sfn "$root/connectors/skill" "$HOME/.claude/skills/connectors"
-  echo "    $HOME/.claude/skills/connectors"
+if [ "$plugin" = 1 ] && command -v claude >/dev/null; then
+  echo "==> Claude Code plugin (tools@brya0x: tools:grove, tools:connectors)"
+  claude plugin marketplace add "$root" >/dev/null 2>&1 || true # already added is fine
+  claude plugin marketplace update brya0x >/dev/null 2>&1 || true
+  if claude plugin install tools@brya0x >/dev/null 2>&1 || claude plugin update tools@brya0x >/dev/null 2>&1; then
+    echo "    installed: run /reload-plugins in open sessions"
+  else
+    echo "    could not install it: run 'claude plugin marketplace add $root' and 'claude plugin install tools@brya0x'" >&2
+  fi
 fi
 
 case ":$PATH:" in

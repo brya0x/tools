@@ -1,0 +1,1 @@
+{ "name": "tools", "version": "1.0.0", "description": "Skills that tell Claude how to use grove (multi-repo branch workspaces) and connectors (MCP connectors with Keychain secrets)." }

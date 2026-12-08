@@ -9,7 +9,7 @@ versioned and replaced without touching the others.
 
 | Tool | What it does |
 |---|---|
-| [connectors](connectors/) | Lists the MCP connectors Claude Code sees, adds http, stdio and GraphQL ones, and runs a GraphQL MCP server whose header secrets live in the macOS Keychain, where no agent can read them. Includes a Claude Code pane (`/connectors`). |
+| [connectors](connectors/) | Lists the MCP connectors Claude Code sees, adds http, stdio and GraphQL ones, and runs a GraphQL MCP server whose header secrets live in the macOS Keychain, where no agent can read them. Comes with a Claude Code skill so Claude knows how to use it. |
 | [grove](grove/) | Manages multi-repo workspaces: clones the repos listed in `repos.txt`, creates one git worktree per repo for a feature branch, keeps secrets linked but unreadable, and pushes and opens linked PRs in merge order. |
 
 ## Conventions
@@ -23,9 +23,9 @@ versioned and replaced without touching the others.
 ## Install
 
 ```bash
-./install.sh              # builds grove and connectors, links them into ~/.local/bin, installs the Claude Code pane
+./install.sh              # builds grove and connectors, links them into ~/.local/bin, links the connectors skill
 ./install.sh --test       # runs each tool's tests first
-./install.sh --no-plugin  # skip the pane plugin
+./install.sh --no-skill   # skip the skill
 BIN_DIR=/usr/local/bin ./install.sh
 ```
 
@@ -33,8 +33,8 @@ Needs Go. Safe to run again. Builds use `-trimpath -buildvcs=false`, so the same
 that matters for connectors, whose Keychain secrets trust the exact binary that stored them: after an update that
 changes the code, the Keychain asks once per secret (Always Allow, for `connectors` only; nothing is retyped).
 
-The pane plugin is `connectors@brya0x` (a local marketplace in `connectors/preview`); after installing, run
-`/reload-plugins` in Claude Code and open `/connectors`.
+The skill is `connectors/skill/SKILL.md`, linked as `~/.claude/skills/connectors`: it tells Claude which command does
+what and that secrets are typed by you (`! connectors secret set …`), never through the chat.
 
 ## Build by hand
 

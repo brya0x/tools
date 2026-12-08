@@ -1,1 +1,0 @@
-{ "name": "connectors", "version": "0.4.0", "description": "Prototype: see, switch off and add connectors (incl. GraphQL) from a pane. GraphQL connectors are real: secrets live in the Keychain.", "types": "./types/index.d.ts" }

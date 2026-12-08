@@ -141,18 +141,12 @@ to   = "sub/c.json"
 		t.Fatalf("repo2 on %q", got)
 	}
 
-	// settings.json is valid JSON with absolute "//" rules and allowWrite for each clone's .git
+	// settings.json is valid JSON with absolute "//" rules and no sandbox
 	data, err := os.ReadFile(filepath.Join(bdir, ".claude", "settings.json"))
 	must(t, err)
 	var s struct {
 		Permissions struct{ Deny []string } `json:"permissions"`
-		Sandbox     struct {
-			Enabled    bool `json:"enabled"`
-			Filesystem struct {
-				DenyRead   []string `json:"denyRead"`
-				AllowWrite []string `json:"allowWrite"`
-			} `json:"filesystem"`
-		} `json:"sandbox"`
+		Sandbox     *struct{}               `json:"sandbox"`
 	}
 	if err := json.Unmarshal(data, &s); err != nil {
 		t.Fatalf("settings.json is not valid JSON: %v", err)
@@ -168,11 +162,8 @@ to   = "sub/c.json"
 			t.Fatalf("glob rule over .env* files: %s", d)
 		}
 	}
-	if !s.Sandbox.Enabled || len(s.Sandbox.Filesystem.DenyRead) != 1 || s.Sandbox.Filesystem.DenyRead[0] != filepath.Join(root, ".secrets") {
-		t.Fatalf("sandbox: %+v", s.Sandbox)
-	}
-	if !contains(s.Sandbox.Filesystem.AllowWrite, filepath.Join(wt, ".git")) || !contains(s.Sandbox.Filesystem.AllowWrite, filepath.Join(bdir, "repo2", ".git")) {
-		t.Fatalf("allowWrite: %v", s.Sandbox.Filesystem.AllowWrite)
+	if s.Sandbox != nil {
+		t.Fatalf("a sandbox block was written")
 	}
 
 	// repeating branch rewrites an outdated lock from an older grove

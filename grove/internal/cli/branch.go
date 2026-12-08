@@ -84,15 +84,13 @@ func cmdBranch(args []string) error {
 	if len(repos) == 0 && failed != nil {
 		return failed
 	}
-	allow := make([]string, 0, len(repos))
 	links := []string{}
 	for _, r := range repos {
-		allow = append(allow, filepath.Join(bdir, r.Name, ".git"))
 		for _, sc := range w.SecretsOf(r.Name) {
 			links = append(links, filepath.Join(bdir, r.Name, sc.To))
 		}
 	}
-	if err := workspace.WriteSettings(filepath.Join(bdir, ".claude", "settings.json"), w.Root, links, allow); err != nil {
+	if err := workspace.WriteSettings(filepath.Join(bdir, ".claude", "settings.json"), w.Root, links); err != nil {
 		return err
 	}
 	// shortcut: two branches started at the same moment could pick the same free slot; lock a slot file if that ever happens

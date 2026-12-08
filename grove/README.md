@@ -236,7 +236,7 @@ Tests never run the real `herdr-app`: `open` tests use a fake on PATH, also for 
 - `publish`: decide the registry (private npm, GitHub Packages or another) and replace the body of `cmdPublish` in `internal/cli/publish.go`.
 - `grove branch` on a repo that is already in the branch does not fetch it; run `git fetch` there yourself.
 - Unverified: a session whose project folder is a clone (or an app worktree inside one), not `branches/<branch>/`, gets secrets linked by the hook, but grove no longer writes a per-checkout `settings.local.json` lock; whether Claude Code applies `branches/<branch>/.claude/settings.json` there is not known.
-- Unverified: on-demand blob fetches (`git log -p`, `blame`, `show` of old commits) need origin; whether they work inside the branch's sandbox is not tested.
+- Unverified: on-demand blob fetches (`git log -p`, `blame`, `show` of old commits) need origin; whether they work from a branch folder is not tested.
 - Unverified: partial clones from real hosts (GitHub over SSH/HTTPS); tests only use `file://` origins. `pr` and `gh` calls are not tested.
 - Unverified: the real Herdr `do` calls. `ls` was read from the real app (spaces with `id`, `name`, `tabs`), but `space.new` and `tab.new` were only run against a fake, so nothing was opened in the real window.
 - Unverified: `run` in a real project (`pnpm dev` etc.): the environment is tested with `env`; the app's own use of the ports is not.

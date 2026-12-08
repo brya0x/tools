@@ -15,6 +15,6 @@
 
 ## Secrets
 
-- Secrets are flat files in `.secrets/` (one file each). `grove.toml` `[[secrets]]` links each one into its repo's checkout at a fixed path (`.env` and so on), hidden from git. They cannot be read (sandbox). Do not try.
+- Secrets are flat files in `.secrets/` (one file each). `grove.toml` `[[secrets]]` links each one into its repo's checkout at a fixed path (`.env` and so on), hidden from git. Deny rules stop the Read and Edit tools on them. Do not read them, by any means.
 - Anything that needs secrets (servers, scripts that read `.env`) is started by the user. Tell them the command.
 - Apps in grove.toml start with `grove run <app>` from inside the branch folder. Each branch has its own ports: `grove config` lists them, and `GROVE_PORT_<NAME>` is set for `grove run`.

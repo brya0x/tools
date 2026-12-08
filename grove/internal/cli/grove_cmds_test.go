@@ -81,7 +81,7 @@ url = %q
 		t.Fatal("repos after the failed setup were cloned")
 	}
 	settings, err := os.ReadFile(filepath.Join(bdir, ".claude", "settings.json"))
-	if err != nil || !strings.Contains(string(settings), "repo1/.git") {
+	if err != nil || !strings.Contains(string(settings), ".secrets/**") {
 		t.Fatalf("clone not locked: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(bdir, ".grove", "branch.toml")); err != nil {

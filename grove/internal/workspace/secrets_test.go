@@ -96,7 +96,7 @@ func TestWriteSettingsDenyRulesFromLinks(t *testing.T) {
 	root := t.TempDir()
 	link := filepath.Join(root, "branches", "b", "api", "extension", ".env.local")
 	p := filepath.Join(root, ".claude", "settings.json")
-	if err := WriteSettings(p, root, []string{link}, nil); err != nil {
+	if err := WriteSettings(p, root, []string{link}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(p)

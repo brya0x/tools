@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 
@@ -38,12 +39,21 @@ func (w *Workspace) StoredSlot(branch string) (slot int, ok bool, err error) {
 	return *f.Slot, true, nil
 }
 
-// SaveSlot writes the slot of branch.
+// SaveSlot writes the slot of branch, and branches/<branch>/.branch: a dotenv file with BRANCH_NAME and
+// the branch's GROVE_PORT_<OFFSET> values, for apps (like the extension) that read env files.
 func (w *Workspace) SaveSlot(branch string, slot int) error {
+	ports, err := w.PortsOf(slot)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(w.slotFile(branch)), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(w.slotFile(branch), []byte("# written by grove: the port slot of this branch\nslot = "+strconv.Itoa(slot)+"\n"), 0o644)
+	if err := os.WriteFile(w.slotFile(branch), []byte("# written by grove: the port slot of this branch\nslot = "+strconv.Itoa(slot)+"\n"), 0o644); err != nil {
+		return err
+	}
+	env := "# written by grove: rewritten on each `grove branch`\nBRANCH_NAME=" + branch + "\n" + strings.Join(portEnv(ports), "\n") + "\n"
+	return os.WriteFile(filepath.Join(w.BranchDir(branch), ".branch"), []byte(env), 0o644)
 }
 
 // FreeSlot returns the lowest slot that no other branch has stored and whose ports fit in 1..65535.

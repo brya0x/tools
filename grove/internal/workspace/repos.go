@@ -67,7 +67,7 @@ func (w *Workspace) BranchRepos(bdir string) ([]Repo, []string, error) {
 	extra := []string{}
 	for _, e := range entries {
 		n := e.Name()
-		if n == ".claude" || n == ".grove" {
+		if n == ".claude" || n == ".grove" || n == ".branch" {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(bdir, n, ".git")); err == nil {

@@ -94,3 +94,16 @@ func TestBranchAtCwd(t *testing.T) {
 		t.Fatal("the workspace root is not in a branch")
 	}
 }
+
+func TestSaveSlotWritesDotBranch(t *testing.T) {
+	w := slotWorkspace(t, "[ports]\nbase = 20000\nstep = 100\n[ports.offsets]\nweb = 2\napi = 3\n")
+	makeBranch(t, w, "feat/x", 1)
+	got, err := os.ReadFile(filepath.Join(w.BranchDir("feat/x"), ".branch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "BRANCH_NAME=feat/x\nGROVE_PORT_API=20103\nGROVE_PORT_WEB=20102\n"
+	if !strings.HasSuffix(string(got), want) {
+		t.Fatalf(".branch = %q, want suffix %q", got, want)
+	}
+}

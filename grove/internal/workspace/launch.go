@@ -45,13 +45,20 @@ func (w *Workspace) Launch(app, branch string) (Launch, error) {
 		return Launch{}, err
 	}
 	env := append(os.Environ(), "GROVE_BRANCH="+branch, "GROVE_ROOT="+w.Root)
+	env = append(env, portEnv(ports)...)
+	return Launch{Branch: branch, Slot: slot, Dir: dir, Cmd: a.Cmd, Ports: ports, Env: env}, nil
+}
+
+// portEnv returns GROVE_PORT_<OFFSET>=<port> for every offset, sorted by name.
+func portEnv(ports map[string]int) []string {
 	names := make([]string, 0, len(ports))
 	for n := range ports {
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	env := make([]string, 0, len(names))
 	for _, n := range names {
 		env = append(env, "GROVE_PORT_"+strings.ToUpper(n)+"="+strconv.Itoa(ports[n]))
 	}
-	return Launch{Branch: branch, Slot: slot, Dir: dir, Cmd: a.Cmd, Ports: ports, Env: env}, nil
+	return env
 }

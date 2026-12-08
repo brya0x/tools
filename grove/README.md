@@ -13,6 +13,7 @@ with its own clone of each repo, all on the same branch:
 └── branches/<branch>/
     ├── .claude/settings.json
     ├── .grove/branch.toml ← the branch's port slot
+    ├── .branch      ← dotenv: BRANCH_NAME and GROVE_PORT_<OFFSET> of this branch
     └── <repo>/      ← its own partial clone, made by `grove branch`
 ```
 
@@ -110,7 +111,9 @@ largest offset above 65535, an app whose repo is not listed, an app with no `cmd
 ### Port slots
 
 Each branch has a slot: the lowest one not used by another branch folder. It is saved in `branches/<branch>/.grove/branch.toml`
-(`slot = N`), so it stays put when the config changes. `grove rm` frees it. Branches made before slots existed have none until
+(`slot = N`), so it stays put when the config changes. `grove rm` frees it. Next to it grove writes `branches/<branch>/.branch`,
+a dotenv file with `BRANCH_NAME=<branch>` and one `GROVE_PORT_<OFFSET>=<port>` per offset (the same values `grove run` sets),
+for apps that read an env file, like the extension. Each `grove branch` rewrites it, so it follows `[ports]` changes. Branches made before slots existed have none until
 `grove branch` (run again on them) or `grove run` gives one; `grove config` shows them as `null` and writes nothing.
 
 ### Migration from repos.txt
